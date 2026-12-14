@@ -9,7 +9,7 @@ namespace IISHotFixer.Core
     /// 关键口径（经 CVE-2026-142748 多家权威分析交叉验证）：
     ///  - 注册表 Release DWORD 只用来判定"大版本分支"（4.6.2 / 4.7 / 4.7.2 / 4.8 / 4.8.1）；
     ///  - 是否已打补丁必须看 System.Web.dll (v4.0.30319) 的文件版本 FileVersion，
-    ///    或 3.5 分支的 mscorwks.dll (v2.0.50727) 文件版本；
+    ///    或 3.5 分支的 System.Web.dll (v2.0.50727) 文件版本；
     ///  - 注册表 Version 字符串是运行时版本，会误判，仅作展示，不参与判定。
     /// </summary>
     public sealed class FrameworkDetector
@@ -69,10 +69,11 @@ namespace IISHotFixer.Core
                     if (!string.IsNullOrEmpty(regVer)) break;
                 }
                 info.RegistryVersion = regVer;
-                // 3.5 的补丁判定看 mscorwks.dll（2.0.50727 管线）文件版本
-                info.FilePath = System.IO.Path.Combine(_windowsDir, "Microsoft.NET", "Framework64", "v2.0.50727", "mscorwks.dll");
+                // 3.5 的补丁判定看 System.Web.dll（2.0.50727 管线）文件版本：
+                // KB5137299 文件清单中 mscorwks.dll 仍为 2.0.50727.9188，System.Web.dll 才升到 2.0.50727.9192
+                info.FilePath = System.IO.Path.Combine(_windowsDir, "Microsoft.NET", "Framework64", "v2.0.50727", "System.Web.dll");
                 if (!_files.FileExists(info.FilePath))
-                    info.FilePath = System.IO.Path.Combine(_windowsDir, "Microsoft.NET", "Framework", "v2.0.50727", "mscorwks.dll");
+                    info.FilePath = System.IO.Path.Combine(_windowsDir, "Microsoft.NET", "Framework", "v2.0.50727", "System.Web.dll");
                 ReadFileVersion(info);
                 Evaluate(info, profile, uncertainProfile);
                 result.Add(info);

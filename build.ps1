@@ -15,7 +15,7 @@ $files = Get-ChildItem (Join-Path $root 'src') -Recurse -Filter *.cs | ForEach-O
 $icon = Join-Path $root 'src\UI\AppIcon.ico'
 $argv = @($csc, '/noconfig', '/nostdlib+', '/langversion:7.3', '/codepage:65001',
           '/target:winexe', '/platform:anycpu', '/optimize+', '/warn:1',
-          "/out:$out") + $(if (Test-Path $icon) { "/win32icon:$icon" } else { @() }) + $refs + $files
+          "/out:$out") + $(if (Test-Path $icon) { "/win32icon:$icon"; "/resource:$icon,IISHotFixer.UI.AppIcon.ico" } else { @() }) + $refs + $files
 & dotnet @argv
 if ($LASTEXITCODE -ne 0) { throw "编译失败 exit=$LASTEXITCODE" }
 $fi = Get-Item $out

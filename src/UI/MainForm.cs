@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -64,7 +64,7 @@ namespace IISHotFixer.UI
             SetWindowIcon();
         }
 
-        /// <summary>从嵌入资源加载 Util 图标作为窗口图标（单文件，无外部依赖）。</summary>
+        /// <summary>从嵌入资源加载 AppIcon 作为窗口图标（单文件，无外部依赖）。</summary>
         private void SetWindowIcon()
         {
             try
@@ -1013,3 +1013,4 @@ namespace IISHotFixer.UI
         internal sealed class LogItem { }
     }
 }
+

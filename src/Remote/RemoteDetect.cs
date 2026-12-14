@@ -502,7 +502,7 @@ namespace IISHotFixer.Remote
             sb.AppendLine("#   Invoke-Command -ComputerName " + targetHost + " -FilePath .\\Repair-IISHotFixer.ps1");
             sb.AppendLine("# 本地补丁：把 .msu 放到脚本同目录或 .\\patches\\ 下，文件名带 KB 号（如 windows10.0-kb5137299-x64_xxx.msu）");
             sb.AppendLine("#          脚本会先验签（Authenticode 有效才装）再离线安装；找不到可用本地包时自动回退 Windows Update 联网安装。");
-            sb.AppendLine("# 判定口径：看 System.Web.dll / mscorwks.dll 文件版本，不看注册表 Version。");
+            sb.AppendLine("# 判定口径：看 System.Web.dll 文件版本（3.5 看 v2.0.50727，4.x 看 v4.0.30319），不看注册表 Version。");
             sb.AppendLine("$ErrorActionPreference = 'Stop'");
             sb.AppendLine("$baseDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }");
             sb.AppendLine("");
@@ -548,15 +548,15 @@ namespace IISHotFixer.Remote
             sb.AppendLine("  return $null");
             sb.AppendLine("}");
             sb.AppendLine("$needed = @()");
-            sb.AppendLine("# .NET 3.5（mscorwks.dll）");
-            sb.AppendLine("$p35 = Join-Path $env:WINDIR 'Microsoft.NET\\Framework64\\v2.0.50727\\mscorwks.dll'");
-            sb.AppendLine("if (-not (Test-Path $p35)) { $p35 = Join-Path $env:WINDIR 'Microsoft.NET\\Framework\\v2.0.50727\\mscorwks.dll' }");
+            sb.AppendLine("# .NET 3.5（System.Web.dll；mscorwks.dll 即使打补丁后仍停在 2.0.50727.9188）");
+            sb.AppendLine("$p35 = Join-Path $env:WINDIR 'Microsoft.NET\\Framework64\\v2.0.50727\\System.Web.dll'");
+            sb.AppendLine("if (-not (Test-Path $p35)) { $p35 = Join-Path $env:WINDIR 'Microsoft.NET\\Framework\\v2.0.50727\\System.Web.dll' }");
             sb.AppendLine("if (Test-Path $p35) {");
             sb.AppendLine("  $v35 = [version](([System.Diagnostics.FileVersionInfo]::GetVersionInfo($p35).FileVersion -split ' ')[0])");
             sb.AppendLine("  if ($profile -eq '2016') { $th35 = [version]'2.0.50727.8990' } elseif ($profile -eq '2019') { $th35 = [version]'2.0.50727.9077' } else { $th35 = [version]'2.0.50727.9192' }");
             sb.AppendLine("  Write-Host ('[*] .NET 3.5: ' + $v35 + ' (baseline ' + $th35 + ')')");
             sb.AppendLine("  if ($v35 -lt $th35) { $needed += (Get-Kb $profile '35') }");
-            sb.AppendLine("} else { Write-Host '[*] 未找到 .NET 3.5 的 mscorwks.dll' }");
+            sb.AppendLine("} else { Write-Host '[*] 未找到 .NET 3.5 的 System.Web.dll' }");
             sb.AppendLine("# .NET 4.x（System.Web.dll）");
             sb.AppendLine("$p4 = Join-Path $env:WINDIR 'Microsoft.NET\\Framework64\\v4.0.30319\\System.Web.dll'");
             sb.AppendLine("if (-not (Test-Path $p4)) { $p4 = Join-Path $env:WINDIR 'Microsoft.NET\\Framework\\v4.0.30319\\System.Web.dll' }");

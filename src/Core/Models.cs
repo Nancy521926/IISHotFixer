@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace IISHotFixer.Core
@@ -92,7 +92,7 @@ namespace IISHotFixer.Core
         public int Release { get; set; }
         /// <summary>注册表 Version 字符串（仅作展示，不作为判定依据）。</summary>
         public string RegistryVersion { get; set; }
-        /// <summary>System.Web.dll 或 mscorwks.dll 的文件版本（判定依据）。</summary>
+        /// <summary>System.Web.dll 的文件版本（判定依据）。</summary>
         public string FileVersion { get; set; }
         /// <summary>用于取文件版本的实际路径。</summary>
         public string FilePath { get; set; }
@@ -209,3 +209,4 @@ namespace IISHotFixer.Core
         public string Message { get; set; }
     }
 }
+
