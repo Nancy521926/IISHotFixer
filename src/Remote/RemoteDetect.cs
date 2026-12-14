@@ -7,7 +7,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 
-namespace DotNet.NemesIIS.Hot.Fix.Remote
+namespace NemesIIS.Remote
 {
     /// <summary>一条待探测目标（IP 或主机名 + 端口 + 协议）。</summary>
     public sealed class TargetSpec

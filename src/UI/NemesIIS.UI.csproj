@@ -4,8 +4,8 @@
     <TargetFramework>net462</TargetFramework>
     <LangVersion>7.3</LangVersion>
     <UseWindowsForms>true</UseWindowsForms>
-    <AssemblyName>DotNet.NemesIIS.Hot.Fix</AssemblyName>
-    <RootNamespace>DotNet.NemesIIS.Hot.Fix.UI</RootNamespace>
+    <AssemblyName>NemesIIS</AssemblyName>
+    <RootNamespace>NemesIIS.UI</RootNamespace>
     <!-- 启用 SDK 自动生成 AssemblyInfo，使 Directory.Build.props 的日期式版本写入 exe -->
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <!-- 不生成 exe.config：net462 的 exe 已内嵌 TargetFrameworkAttribute，CLR v4.0 会自动识别，无需 supportedRuntime 声明 -->
@@ -20,6 +20,6 @@
   </ItemGroup>
   <!-- 同一 ico 既是 exe 文件图标(ApplicationIcon)，也作为资源供 Form.Icon 读取 -->
   <ItemGroup>
-    <EmbeddedResource Include="AppIcon.ico" LogicalName="DotNet.NemesIIS.Hot.Fix.UI.AppIcon.ico" />
+    <EmbeddedResource Include="AppIcon.ico" LogicalName="NemesIIS.UI.AppIcon.ico" />
   </ItemGroup>
 </Project>

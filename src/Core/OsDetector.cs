@@ -1,6 +1,6 @@
 using System;
 
-namespace DotNet.NemesIIS.Hot.Fix.Core
+namespace NemesIIS.Core
 {
     /// <summary>
     /// 操作系统识别：读取 CurrentVersion 注册表键，综合 DisplayVersion（营销版本标签，优先）

@@ -1,7 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 
-namespace DotNet.NemesIIS.Hot.Fix.Core
+namespace NemesIIS.Core
 {
     /// <summary>
     /// Authenticode 数字签名校验（WinVerifyTrust，零第三方依赖）。

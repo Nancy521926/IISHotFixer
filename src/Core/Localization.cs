@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace DotNet.NemesIIS.Hot.Fix.Core
+namespace NemesIIS.Core
 {
     /// <summary>界面语言。</summary>
     public enum AppLanguage
@@ -192,9 +192,9 @@ namespace DotNet.NemesIIS.Hot.Fix.Core
             // ---------- 关于页 ----------
             Add("about.title", "关于本程序", "About This Tool");
             Add("about.desc",
-                "DotNet.NemesIIS.Hot.Fix 是一款免安装、零第三方依赖的绿色工具，用于检测并修复 Windows 上的 CVE-2026-142748（NemesIIS）远程代码执行漏洞。\r\n" +
+                "NemesIIS 是一款免安装、零第三方依赖的绿色工具，用于检测并修复 Windows 上的 CVE-2026-142748（NemesIIS）远程代码执行漏洞。\r\n" +
                 "支持 Windows 服务器与客户端，基于 .NET Framework 4.6.2 构建，双击即可运行。",
-                "DotNet.NemesIIS.Hot.Fix is a portable, zero-third-party-dependency tool for detecting and remediating CVE-2026-142748 (NemesIIS) RCE on Windows.\r\n" +
+                "NemesIIS is a portable, zero-third-party-dependency tool for detecting and remediating CVE-2026-142748 (NemesIIS) RCE on Windows.\r\n" +
                 "It supports Windows Server and client, is built on .NET Framework 4.6.2, and runs by double-clicking.");
             Add("about.version", "版本：", "Version: ");
             Add("about.license",

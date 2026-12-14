@@ -1,7 +1,7 @@
 using System;
 using System.Security.Principal;
 
-namespace DotNet.NemesIIS.Hot.Fix.Core
+namespace NemesIIS.Core
 {
     public static class PrivilegeHelper
     {

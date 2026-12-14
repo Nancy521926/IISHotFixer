@@ -5,10 +5,10 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
-using DotNet.NemesIIS.Hot.Fix.Core;
-using DotNet.NemesIIS.Hot.Fix.Remote;
+using NemesIIS.Core;
+using NemesIIS.Remote;
 
-namespace DotNet.NemesIIS.Hot.Fix.UI
+namespace NemesIIS.UI
 {
     /// <summary>
     /// 主机检测 + 一键修复合并面板：

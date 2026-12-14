@@ -1,7 +1,7 @@
 using System;
 using System.Windows.Forms;
 
-namespace DotNet.NemesIIS.Hot.Fix.UI
+namespace NemesIIS.UI
 {
     internal static class Program
     {
@@ -12,11 +12,11 @@ namespace DotNet.NemesIIS.Hot.Fix.UI
             Application.SetCompatibleTextRenderingDefault(false);
             string[] args = Environment.GetCommandLineArgs();
             if (args.Length > 1 && args[1] == "--lang=en")
-                DotNet.NemesIIS.Hot.Fix.Core.L.Language = DotNet.NemesIIS.Hot.Fix.Core.AppLanguage.English;
+                NemesIIS.Core.L.Language = NemesIIS.Core.AppLanguage.English;
             else if (args.Length > 1 && args[1] == "--lang=zh")
-                DotNet.NemesIIS.Hot.Fix.Core.L.Language = DotNet.NemesIIS.Hot.Fix.Core.AppLanguage.Chinese;
+                NemesIIS.Core.L.Language = NemesIIS.Core.AppLanguage.Chinese;
             else
-                DotNet.NemesIIS.Hot.Fix.Core.L.InitializeFromSystem();
+                NemesIIS.Core.L.InitializeFromSystem();
             Application.Run(new MainForm());
         }
     }

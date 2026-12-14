@@ -5,9 +5,9 @@ using System.Drawing;
 using System.IO;
 using System.Threading;
 using System.Windows.Forms;
-using DotNet.NemesIIS.Hot.Fix.Core;
+using NemesIIS.Core;
 
-namespace DotNet.NemesIIS.Hot.Fix.UI
+namespace NemesIIS.UI
 {
     /// <summary>
     /// 主窗体：向导式界面。
@@ -69,7 +69,7 @@ namespace DotNet.NemesIIS.Hot.Fix.UI
             try
             {
                 var asm = typeof(MainForm).Assembly;
-                using (var stream = asm.GetManifestResourceStream("DotNet.NemesIIS.Hot.Fix.UI.AppIcon.ico"))
+                using (var stream = asm.GetManifestResourceStream("NemesIIS.UI.AppIcon.ico"))
                 {
                     if (stream != null) Icon = new Icon(stream);
                 }
@@ -388,7 +388,7 @@ namespace DotNet.NemesIIS.Hot.Fix.UI
                 AutoSize = true, Margin = new Padding(0, 16, 0, 8)
             });
 
-            AddLinkRow(root, L.Get("about.link.toolRepo"), "https://github.com/cuiwenyuan/DotNet.NemesIIS.Hot.Fix");
+            AddLinkRow(root, L.Get("about.link.toolRepo"), "https://github.com/cuiwenyuan/NemesIIS");
             AddLinkRow(root, L.Get("about.link.utilRepo"), "https://github.com/cuiwenyuan/DotNet.Util");
             AddLinkRow(root, L.Get("about.link.utilNuget"), "https://www.nuget.org/packages/Wangcaisoft.DotNet.Util");
             AddLinkRow(root, L.Get("about.link.newlifeCore"), "https://www.nuget.org/packages/NewLife.Core");

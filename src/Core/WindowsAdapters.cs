@@ -5,7 +5,7 @@ using System.Security;
 using System.ServiceProcess;
 using Microsoft.Win32;
 
-namespace DotNet.NemesIIS.Hot.Fix.Core
+namespace NemesIIS.Core
 {
     /// <summary>基于真实注册表的 OS 读取器。</summary>
     public sealed class WindowsOsRegistryReader : IOsRegistryReader
