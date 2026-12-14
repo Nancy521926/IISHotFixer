@@ -4,7 +4,7 @@
 左侧检测目标主机是否可打，右侧一键修本机 .NET Framework。
 
 - 本机侧来源：[DotNet.NemesIIS.Hot.Fix](https://github.com/cuiwenyuan/DotNet.NemesIIS.Hot.Fix)（C# / WinForms / net462）
-- 远程侧口径来源：[lubansec/CVE-2026-142748_GUI](https://github.com/lubansec/CVE-2026-142748_GUI)（原仓库只发 PyInstaller exe，无源码；本项目的检测链与载体表按解包出的原实现逐字节等价重写）
+- 远程侧检测口径参考：[lubansec/CVE-2026-142748_GUI](https://github.com/lubansec/CVE-2026-142748_GUI)
 
 ## 能力
 

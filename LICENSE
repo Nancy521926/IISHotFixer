@@ -24,6 +24,6 @@ SOFTWARE.
 
 本项目的 src/Core 与 src/UI 基础代码衍生自 DotNet.NemesIIS.Hot.Fix
 (https://github.com/cuiwenyuan/DotNet.NemesIIS.Hot.Fix)，其原始许可条款适用于
-对应文件；远程检测的判定口径与载体表参考 lubansec/CVE-2026-142748_GUI
-(https://github.com/lubansec/CVE-2026-142748_GUI)。上游的许可与署名要求优先于
+对应文件；远程检测部分参考 lubansec/CVE-2026-142748_GUI
+(https://github.com/lubansec/CVE-2026-142748_GUI) 的公开说明。上游的许可与署名要求优先于
 本文件。
