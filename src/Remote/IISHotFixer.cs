@@ -21,7 +21,7 @@ namespace IISHotFixer.Remote
 
     /// <summary>
     /// 从原 NemesIIS 工具（PyInstaller 包内 nemesiis_CVE-2026-142748.py）还原的载体表。
-    /// 35 条：amd64/x86 的 netfx4- 页面 + 5 条 netfx-（.NET 2.0/3.5，实测几乎不可用，排最后）。
+    /// 37 条：amd64/x86 的 netfx4- 页面 + 7 条 netfx-（.NET 2.0/3.5，排最后；其中 10.0.26100.1 两条在 Win11 26H2 实测命中）。
     /// </summary>
     public static class Carriers
     {
@@ -73,6 +73,8 @@ namespace IISHotFixer.Remote
             C(P86O, "10.0.14393.0_none_96dbb48be4b4810e", "netfx2.0 2016 x86", "x86"),
             C(P64O, "10.0.14393.0_none_4f2e7db4d0385808", "netfx2.0 2016 amd64", "amd64"),
             C(P86O, "6.3.9600.16384_none_fae7ec4908907629", "netfx2.0 2012R2 x86", "x86"),
+            C(P64O, "10.0.26100.1_none_3c6d2502e391e75a", "netfx2.0 24H2/26H2 amd64", "amd64"),
+            C(P86O, "10.0.26100.1_none_841a5bd9f80e1060", "netfx2.0 24H2/26H2 x86", "x86"),
         };
 
         private static CarrierEntry C(string prefix, string dir, string label, string arch)

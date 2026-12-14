@@ -44,6 +44,7 @@ namespace IISHotFixer.UI
         private PatchPlan _selectedPlan;
         private readonly List<string> _logLines = new List<string>();
         private bool _rebuilding;
+        private bool _fixNeedsRestart;
 
         public MainForm()
         {
@@ -253,7 +254,7 @@ namespace IISHotFixer.UI
 
             root.Controls.Add(new Label { Text = L.Get("ui.plan.hint"), Dock = DockStyle.Fill, Font = new Font(L.FontName, 9f) });
 
-            _planList = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false, Font = new Font(L.FontName, 9f) };
+            _planList = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = true, Font = new Font(L.FontName, 9f) };
             _planList.Columns.Add(L.Get("ui.plan.col.branch"), 130);
             _planList.Columns.Add(L.Get("ui.plan.col.current"), 130);
             _planList.Columns.Add(L.Get("ui.plan.col.required"), 130);
@@ -269,7 +270,9 @@ namespace IISHotFixer.UI
             _btnOpenPage.Click += (s, e) => OpenSelectedPlanPage();
             var btnNext = new Button { Text = L.Get("ui.button.nextFix"), Location = new Point(150, 6), Width = 170, Height = 34, Font = new Font(L.FontName, 10f, FontStyle.Bold) };
             btnNext.Click += (s, e) => { if (_selectedPlan == null) { MessageBox.Show(L.Get("msg.selectPlan")); return; } _tabs.SelectedTab = _tabFix; };
-            bottom.Controls.Add(_btnOpenPage); bottom.Controls.Add(btnNext);
+            var btnCopy = new Button { Text = L.Get("ui.button.copyLinks"), Location = new Point(330, 6), Width = 160, Height = 34, Font = new Font(L.FontName, 9f) };
+            btnCopy.Click += (s, e) => CopyPlanLinks();
+            bottom.Controls.Add(_btnOpenPage); bottom.Controls.Add(btnNext); bottom.Controls.Add(btnCopy);
             root.Controls.Add(bottom);
 
             page.Controls.Add(root);
@@ -388,7 +391,8 @@ namespace IISHotFixer.UI
                 AutoSize = true, Margin = new Padding(0, 16, 0, 8)
             });
 
-            AddLinkRow(root, L.Get("about.link.toolRepo"), "https://github.com/cuiwenyuan/DotNet.NemesIIS.Hot.Fix");
+            AddLinkRow(root, L.Get("about.link.toolRepo"), "https://github.com/Nancy521926/IISHotFixer");
+            AddLinkRow(root, L.Get("about.link.upstream"), "https://github.com/cuiwenyuan/DotNet.NemesIIS.Hot.Fix");
             AddLinkRow(root, L.Get("about.link.utilRepo"), "https://github.com/cuiwenyuan/DotNet.Util");
             AddLinkRow(root, L.Get("about.link.utilNuget"), "https://www.nuget.org/packages/Wangcaisoft.DotNet.Util");
             AddLinkRow(root, L.Get("about.link.newlifeCore"), "https://www.nuget.org/packages/NewLife.Core");
@@ -606,17 +610,27 @@ namespace IISHotFixer.UI
         {
             if (_snapshot == null) DoScan();
             _plans = FixPlanBuilder.Build(_snapshot);
+            string patchDir = OfflinePackageStore.EnsureDirectory(OfflinePackageStore.DefaultDirectory);
+            int localCount = OfflinePackageStore.AttachLocalPackages(_plans, patchDir);
             _planList.Items.Clear();
             _cmbBranch.Items.Clear();
             foreach (var p in _plans)
             {
+                string note = p.Note ?? "";
+                if (!string.IsNullOrEmpty(p.LocalPackage))
+                    note = "[" + L.Get("ui.plan.localTag") + "] " + Path.GetFileName(p.LocalPackage) +
+                           (note.Length > 0 ? "  " + note : "");
                 var item = new ListViewItem(new[] {
                     p.DisplayName, p.CurrentVersion ?? "-", p.RequiredVersion, p.KbNumber ?? "-",
-                    p.OsProfileName, p.Note ?? "" });
+                    p.OsProfileName, note });
                 item.Tag = p;
                 _planList.Items.Add(item);
                 _cmbBranch.Items.Add(p);
             }
+            if (localCount > 0)
+                AppendLog(L.Get("msg.offlineLocalFound") + localCount + L.Get("msg.offlineLocalFoundTail") + patchDir, LogLevel.Info);
+            else
+                AppendLog(L.Get("msg.offlinePatchDir") + patchDir, LogLevel.Info);
             if (_plans.Count > 0)
             {
                 _planList.Items[0].Selected = true;
@@ -668,12 +682,53 @@ namespace IISHotFixer.UI
             }
         }
 
+        /// <summary>把所选修复方案的官方补丁下载链接复制到剪贴板（离线可用，供别的设备下载后导回）。</summary>
+        private void CopyPlanLinks()
+        {
+            var targets = new List<PatchPlan>();
+            foreach (ListViewItem it in _planList.SelectedItems)
+            {
+                var p = it.Tag as PatchPlan;
+                if (p != null && !targets.Contains(p)) targets.Add(p);
+            }
+            if (targets.Count == 0 && _selectedPlan != null) targets.Add(_selectedPlan);
+            if (targets.Count == 0) { MessageBox.Show(L.Get("msg.selectPlan")); return; }
+
+            var sb = new System.Text.StringBuilder();
+            foreach (var p in targets)
+            {
+                string head = p.DisplayName + (string.IsNullOrEmpty(p.KbNumber) ? "" : "  (KB" + p.KbNumber + ")");
+                if (sb.Length > 0) sb.AppendLine();
+                sb.AppendLine(head);
+                if (string.IsNullOrEmpty(p.KbNumber))
+                {
+                    sb.AppendLine("  " + L.Get("msg.copyLinksNoKb"));
+                    if (!string.IsNullOrEmpty(p.OfficialPageUrl)) sb.AppendLine("  " + L.Get("msg.copyLinksNotes") + p.OfficialPageUrl);
+                    continue;
+                }
+                if (!string.IsNullOrEmpty(p.OfficialPageUrl)) sb.AppendLine("  " + L.Get("msg.copyLinksPage") + p.OfficialPageUrl);
+                if (!string.IsNullOrEmpty(p.CatalogSearchUrl)) sb.AppendLine("  " + L.Get("msg.copyLinksCatalog") + p.CatalogSearchUrl);
+                if (!string.IsNullOrEmpty(p.SuggestedFileName)) sb.AppendLine("  " + L.Get("msg.copyLinksFile") + p.SuggestedFileName);
+            }
+            try
+            {
+                Clipboard.SetText(sb.ToString());
+                AppendLog(L.Get("msg.copyLinksOk") + targets.Count, LogLevel.Success);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(L.Get("msg.copyLinksFail") + ex.Message, L.Get("msg.error"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
         private void PickPackage()
         {
             using (var ofd = new OpenFileDialog())
             {
                 ofd.Title = L.Get("dlg.package.title");
                 ofd.Filter = L.Get("dlg.package.filter");
+                string patchDir = OfflinePackageStore.EnsureDirectory(OfflinePackageStore.DefaultDirectory);
+                if (Directory.Exists(patchDir)) ofd.InitialDirectory = patchDir;
                 if (ofd.ShowDialog(this) == DialogResult.OK)
                 {
                     _txtPackagePath.Text = ofd.FileName;
@@ -684,27 +739,60 @@ namespace IISHotFixer.UI
 
         private void DoFix()
         {
-            PatchPlan p = _cmbBranch.SelectedItem as PatchPlan ?? _selectedPlan;
-            if (p == null) { MessageBox.Show(L.Get("msg.selectPlan")); return; }
-
-            // 已停止支持的 OS 无对应官方补丁：不做 WUA 搜索/下载/安装，明确提示升级。
-            if (string.IsNullOrEmpty(p.KbNumber))
+            // 优先用列表中的选中行（支持多选）；没有选中行时回退到下拉框/上次选择。
+            var plans = new List<PatchPlan>();
+            foreach (ListViewItem item in _planList.SelectedItems)
             {
-                MessageBox.Show(L.Get("msg.noOfficialFix") + "\r\n\r\n" + (p.Note ?? string.Empty),
-                    L.Get("msg.hint"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                AppendLog(L.Get("msg.noOfficialFix") + " " + p.DisplayName, LogLevel.Warning);
-                return;
+                var sp = item.Tag as PatchPlan;
+                if (sp != null && !plans.Contains(sp)) plans.Add(sp);
             }
+            if (plans.Count == 0)
+            {
+                var cp = _cmbBranch.SelectedItem as PatchPlan ?? _selectedPlan;
+                if (cp != null) plans.Add(cp);
+            }
+            if (plans.Count == 0) { MessageBox.Show(L.Get("msg.selectPlan")); return; }
 
             int mode = CurrentModeIndex();
             string source = (_txtPackagePath.Text ?? string.Empty).Trim();
+            bool offline = mode == 2;
+            string patchDir = OfflinePackageStore.EnsureDirectory(OfflinePackageStore.DefaultDirectory);
+            if (offline)
+            {
+                int localCount = OfflinePackageStore.AttachLocalPackages(plans, patchDir);
+                if (localCount > 0)
+                    AppendLog(L.Get("msg.offlineLocalFound") + localCount + L.Get("msg.offlineLocalFoundTail") + patchDir, LogLevel.Info);
+            }
+            bool manualSource = source.Length > 0 && File.Exists(source);
 
-            if (mode == 2 && source.Length == 0)
+            // WUA/在线模式必须有官方 KB；离线模式允许 KB 为空（停更系统），只要磁盘上有对应补丁包。
+            var fixable = new List<PatchPlan>();
+            foreach (var cp in plans)
+            {
+                bool usable = offline
+                    ? (!string.IsNullOrEmpty(cp.LocalPackage) || manualSource || !string.IsNullOrEmpty(cp.KbNumber))
+                    : !string.IsNullOrEmpty(cp.KbNumber);
+                if (!usable)
+                    AppendLog(L.Get("msg.noOfficialFix") + " " + cp.DisplayName, LogLevel.Warning);
+                else fixable.Add(cp);
+            }
+            if (fixable.Count == 0)
+            {
+                PatchPlan first = plans[0];
+                string extra = offline
+                    ? "\r\n\r\n" + L.Get("msg.offlineHowTo") + "\r\n" + patchDir
+                    : string.Empty;
+                MessageBox.Show(L.Get("msg.noOfficialFix") + "\r\n\r\n" + (first.Note ?? string.Empty) + extra,
+                    L.Get("msg.hint"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (offline && source.Length == 0 && OfflinePackageStore.ListPackages(patchDir).Count == 0)
             {
                 MessageBox.Show(L.Get("msg.offlineNeedPackage"), L.Get("msg.hint"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 PickPackage();
                 source = (_txtPackagePath.Text ?? string.Empty).Trim();
-                if (source.Length == 0) return;
+                if (source.Length == 0 && OfflinePackageStore.ListPackages(patchDir).Count == 0) return;
             }
             if (mode == 1 && source.Length == 0)
             {
@@ -727,9 +815,10 @@ namespace IISHotFixer.UI
             }
 
             _btnFix.Enabled = false;
+            _fixNeedsRestart = false;
             _progress.Value = 0;
             var bw = new BackgroundWorker { WorkerReportsProgress = true };
-            bw.DoWork += (s, e) => FixWorker(p, source, mode, bw);
+            bw.DoWork += (s, e) => FixWorker(fixable, source, mode, bw);
             bw.ProgressChanged += (s, e) => { _progress.Value = Math.Max(0, Math.Min(100, e.ProgressPercentage)); _lblProgress.Text = e.UserState as string; };
             bw.RunWorkerCompleted += (s, e) =>
             {
@@ -742,69 +831,127 @@ namespace IISHotFixer.UI
                 else
                 {
                     AppendLog(L.Get("msg.fixDone"), LogLevel.Info);
-                    var r = MessageBox.Show(L.Get("msg.reverifyAsk"), L.Get("dlg.reverify"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                    if (r == DialogResult.Yes) { DoScan(); _tabs.SelectedTab = _tabReport; }
+                    if (_fixNeedsRestart)
+                    {
+                        AppendLog(L.Get("msg.restartBeforeVerify"), LogLevel.Warning);
+                        var rr = MessageBox.Show(L.Get("msg.restartNowAsk"), L.Get("msg.hint"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                        if (rr == DialogResult.Yes)
+                        {
+                            AppendLog(L.Get("msg.rebooting"), LogLevel.Info);
+                            try
+                            {
+                                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                                    "shutdown.exe", "/r /t 10 /c \"IISHotFixer: .NET Framework update requires restart\"")
+                                { CreateNoWindow = true, UseShellExecute = false });
+                            }
+                            catch (Exception ex)
+                            {
+                                AppendLog(L.Get("msg.fixException") + ex.Message, LogLevel.Error);
+                            }
+                        }
+                        else
+                        {
+                            AppendLog(L.Get("msg.rebootManual"), LogLevel.Info);
+                        }
+                    }
+                    else
+                    {
+                        var r = MessageBox.Show(L.Get("msg.reverifyAsk"), L.Get("dlg.reverify"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                        if (r == DialogResult.Yes) { DoScan(); _tabs.SelectedTab = _tabReport; }
+                    }
                 }
             };
             bw.RunWorkerAsync();
         }
 
-        private void FixWorker(PatchPlan plan, string source, int mode, BackgroundWorker bw)
+        private void FixWorker(List<PatchPlan> plans, string source, int mode, BackgroundWorker bw)
         {
-            try
+            int total = Math.Max(1, plans.Count);
+            for (int idx = 0; idx < plans.Count; idx++)
             {
-                if (mode == 0)
+                PatchPlan plan = plans[idx];
+                int basePct = idx * 100 / total;
+                int span = 100 / total;
+                try
                 {
-                    // WUA 一键安装：无需补丁包，由 Windows Update 自动匹配架构与下载
-                    bw.ReportProgress(10, L.Get("progress.wuaSearch") + plan.KbNumber + " ...");
-                    var wua = new WuaInstaller();
-                    var search = wua.Search(plan.KbNumber);
-                    if (!string.IsNullOrEmpty(search.Error))
-                        AppendLog(L.Get("msg.wuaSearchHint") + search.Error, LogLevel.Warning);
-                    AppendLog(L.Get("msg.wuaFound") + search.FoundCount + L.Get("msg.wuaFoundSuffix") +
-                              (search.FirstTitle != null ? "：" + search.FirstTitle : ""), LogLevel.Info);
-                    bw.ReportProgress(40, L.Get("progress.wuaInstall"));
-                    var install = wua.Install(plan.KbNumber, new DelegateProgress<string>(msg => AppendLog(msg, LogLevel.Info)));
-                    AppendLog(install.Message, install.Success ? LogLevel.Success : LogLevel.Error);
-                    if (install.RestartRequired)
+                    if (!string.IsNullOrEmpty(plan.KbNumber))
+                    {
+                        bw.ReportProgress(basePct + 5, L.Get("progress.checkInstalled") + plan.KbNumber + " ...");
+                        var probe = new WuaInstaller();
+                        if (probe.IsInstalled(plan.KbNumber))
+                        {
+                            AppendLog(L.Get("msg.alreadyInstalled") + plan.KbNumber + L.Get("msg.alreadyInstalledTail"), LogLevel.Info);
+                            _fixNeedsRestart = true;
+                            continue;
+                        }
+                    }
+                    if (mode == 0)
+                    {
+                        // WUA 一键安装：无需补丁包，由 Windows Update 自动匹配架构与下载
+                        bw.ReportProgress(basePct + 10, L.Get("progress.wuaSearch") + plan.KbNumber + " ...");
+                        var wua = new WuaInstaller();
+                        var search = wua.Search(plan.KbNumber);
+                        if (!string.IsNullOrEmpty(search.Error))
+                            AppendLog(L.Get("msg.wuaSearchHint") + search.Error, LogLevel.Warning);
+                        AppendLog(L.Get("msg.wuaFound") + search.FoundCount + L.Get("msg.wuaFoundSuffix") +
+                                  (search.FirstTitle != null ? "：" + search.FirstTitle : ""), LogLevel.Info);
+                        bw.ReportProgress(basePct + span * 40 / 100, L.Get("progress.wuaInstall"));
+                        var install = wua.Install(plan.KbNumber, new DelegateProgress<string>(msg => AppendLog(msg, LogLevel.Info)));
+                        AppendLog(install.Message, install.Success ? LogLevel.Success : LogLevel.Error);
+                        if (install.RestartRequired)
+                        {
+                            _fixNeedsRestart = true;
+                            AppendLog(L.Get("msg.restartNeeded"), LogLevel.Warning);
+                        }
+                        continue;
+                    }
+
+                    // mode 1/2：在线下载 或 离线导入本地包（优先用 patches 目录里按 KB 匹配到的包）
+                    string pkgSource = !string.IsNullOrEmpty(plan.LocalPackage) ? plan.LocalPackage : source;
+                    if (string.IsNullOrEmpty(pkgSource))
+                    {
+                        AppendLog(L.Get("msg.offlineNoLocal") + " " + plan.DisplayName, LogLevel.Warning);
+                        continue;
+                    }
+                    string cacheDir = Path.Combine(Path.GetTempPath(), "IISHotFixer");
+                    string pkgLower = pkgSource.ToLowerInvariant();
+                    string ext = pkgLower.EndsWith(".msu") ? ".msu" : ".exe";
+                    string dest = Path.Combine(cacheDir, "KB" + (plan.KbNumber ?? Path.GetFileNameWithoutExtension(pkgSource)) + "_" + plan.Branch + ext);
+                    if (plan.LocalPackage != null)
+                        AppendLog(L.Get("msg.offlineUseLocal") + pkgSource, LogLevel.Info);
+
+                    var service = new FixService(_downloader, new SystemProcessRunner());
+
+                    bw.ReportProgress(basePct + span * 5 / 100, L.Get("progress.acquire"));
+                    var acquire = service.Acquire(pkgSource, dest, null);
+                    AppendLog(acquire.Message, acquire.Success ? LogLevel.Info : LogLevel.Error);
+                    if (!acquire.Success) continue;
+
+                    bw.ReportProgress(basePct + span * 30 / 100, L.Get("progress.verifySig"));
+                    var sig = service.VerifySignature(acquire.LocalPath);
+                    AppendLog(L.Get("msg.sigPrefix") + sig.Message + (sig.SignerName != null ? L.Get("msg.signer") + sig.SignerName : ""), sig.Valid ? LogLevel.Success : LogLevel.Error);
+                    if (!sig.Valid)
+                    {
+                        AppendLog(L.Get("msg.sigAborted"), LogLevel.Error);
+                        continue;
+                    }
+
+                    bw.ReportProgress(basePct + span * 55 / 100, L.Get("progress.installSilent"));
+                    var install2 = service.Install(acquire.LocalPath, plan.PackageKind, true);
+                    AppendLog(install2.Message, install2.Success ? LogLevel.Success : LogLevel.Error);
+                    if (!install2.Success) continue;
+
+                    bw.ReportProgress(basePct + span * 90 / 100, L.Get("progress.waitVerify"));
+                    if (install2.RestartRequired)
+                    {
+                        _fixNeedsRestart = true;
                         AppendLog(L.Get("msg.restartNeeded"), LogLevel.Warning);
-                    bw.ReportProgress(100, L.Get("progress.done"));
-                    return;
+                    }
                 }
-
-                // mode 1/2：在线下载 或 离线导入本地包
-                string cacheDir = Path.Combine(Path.GetTempPath(), "IISHotFixer");
-                string ext = source.EndsWith(".msu", StringComparison.OrdinalIgnoreCase) ? ".msu" : ".exe";
-                string dest = Path.Combine(cacheDir, "KB" + (plan.KbNumber ?? "patch") + "_" + plan.Branch + ext);
-
-                var service = new FixService(_downloader, new SystemProcessRunner());
-
-                bw.ReportProgress(5, L.Get("progress.acquire"));
-                var acquire = service.Acquire(source, dest, null);
-                AppendLog(acquire.Message, acquire.Success ? LogLevel.Info : LogLevel.Error);
-                if (!acquire.Success) return;
-
-                bw.ReportProgress(30, L.Get("progress.verifySig"));
-                var sig = service.VerifySignature(acquire.LocalPath);
-                AppendLog(L.Get("msg.sigPrefix") + sig.Message + (sig.SignerName != null ? L.Get("msg.signer") + sig.SignerName : ""), sig.Valid ? LogLevel.Success : LogLevel.Error);
-                if (!sig.Valid)
+                catch (Exception ex)
                 {
-                    AppendLog(L.Get("msg.sigAborted"), LogLevel.Error);
-                    return;
+                    AppendLog(L.Get("msg.fixException") + ex.Message, LogLevel.Error);
                 }
-
-                bw.ReportProgress(55, L.Get("progress.installSilent"));
-                var install2 = service.Install(acquire.LocalPath, plan.PackageKind, true);
-                AppendLog(install2.Message, install2.Success ? LogLevel.Success : LogLevel.Error);
-                if (!install2.Success) return;
-
-                bw.ReportProgress(90, L.Get("progress.waitVerify"));
-                if (install2.RestartRequired)
-                    AppendLog(L.Get("msg.restartNeeded"), LogLevel.Warning);
-            }
-            catch (Exception ex)
-            {
-                AppendLog(L.Get("msg.fixException") + ex.Message, LogLevel.Error);
             }
             bw.ReportProgress(100, L.Get("progress.done"));
         }

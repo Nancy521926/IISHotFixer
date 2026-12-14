@@ -18,14 +18,16 @@ namespace IISHotFixer.UI
     public sealed class HostScanPanel : UserControl
     {
         private TextBox _txtTargets;
+        private TextBox _txtPorts;
         private TextBox _txtLocal;
+        private TextBox _txtTargetPlans;
         private TextBox _txtLog;
         private DataGridView _grid;
         private CheckBox _chkDeep;
         private CheckBox _chkHttps;
         private NumericUpDown _numWorkers;
         private NumericUpDown _numTimeout;
-        private Button _btnScan, _btnStop, _btnExport, _btnLocalScan, _btnLocalFix, _btnGenScript;
+        private Button _btnScan, _btnStop, _btnExport, _btnLocalScan, _btnLocalFix, _btnGenScript, _btnCopyTarget;
         private Label _lblStatus;
 
         private List<TargetSpec> _targets = new List<TargetSpec>();
@@ -105,11 +107,17 @@ namespace IISHotFixer.UI
             opts2.Controls.Add(_numTimeout);
             opts2.Controls.Add(new Label { Text = "ms", AutoSize = true, Padding = new Padding(1, 6, 0, 0) });
 
+            var opts3 = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+            opts3.Controls.Add(new Label { Text = "端口", AutoSize = true, Padding = new Padding(0, 6, 2, 0) });
+            _txtPorts = new TextBox { Width = 120, Text = "80,8080,443,8443" };
+            opts3.Controls.Add(_txtPorts);
+
             right.Controls.Add(_btnScan);
             right.Controls.Add(_btnStop);
             right.Controls.Add(_btnExport);
             right.Controls.Add(opts);
             right.Controls.Add(opts2);
+            right.Controls.Add(opts3);
 
             outer.Controls.Add(left, 0, 0);
             outer.Controls.Add(right, 1, 0);
@@ -132,16 +140,23 @@ namespace IISHotFixer.UI
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None,
                 BackgroundColor = Color.White
             };
-            string[] cols = { "目标", "端口", "状态", "Server", "IIS", "ASP.NET", "验证", "标题", "结论", "耗时", "备注" };
-            int[] widths = { 140, 48, 54, 120, 52, 84, 160, 120, 200, 54, 140 };
+            string[] cols = { "目标", "端口", "状态", "Server", "IIS", "ASP.NET", "验证", "标题", "结论", "耗时", "备注", "修复方案(KB)" };
+            int[] widths = { 140, 48, 54, 120, 52, 84, 160, 120, 200, 54, 140, 150 };
             for (int i = 0; i < cols.Length; i++)
                 _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = cols[i], Width = widths[i], SortMode = DataGridViewColumnSortMode.NotSortable });
+            _grid.SelectionChanged += delegate { ShowTargetPlans(); };
+            _grid.CellDoubleClick += delegate (object s, DataGridViewCellEventArgs e)
+            {
+                if (e.RowIndex >= 0 && e.ColumnIndex == 11) ShowTargetPlanDialog();
+            };
 
-            var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(6, 0, 0, 0) };
+            var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(6, 0, 0, 0) };
             right.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
-            right.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+            right.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));
             right.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
-            right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            right.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+            right.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+            right.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
 
             right.Controls.Add(new Label { Text = "本机状态（.NET Framework 精确判定）", AutoSize = true, Font = new Font(Font, FontStyle.Bold) }, 0, 0);
             _txtLocal = new TextBox
@@ -150,13 +165,20 @@ namespace IISHotFixer.UI
                 Font = new Font("Consolas", 9f), BackColor = Color.White
             };
             right.Controls.Add(_txtLocal, 0, 1);
-            right.Controls.Add(new Label { Text = "日志", AutoSize = true, Font = new Font(Font, FontStyle.Bold) }, 0, 2);
+            right.Controls.Add(new Label { Text = "目标修复方案（选中结果表中一行；远程仅见 IIS/ASP.NET 版本，给候选 KB + 官方链接）", AutoSize = true, Font = new Font(Font, FontStyle.Bold) }, 0, 2);
+            _txtTargetPlans = new TextBox
+            {
+                Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Both, WordWrap = false,
+                Font = new Font("Consolas", 8.5f), BackColor = Color.FromArgb(250, 252, 255)
+            };
+            right.Controls.Add(_txtTargetPlans, 0, 3);
+            right.Controls.Add(new Label { Text = "日志", AutoSize = true, Font = new Font(Font, FontStyle.Bold) }, 0, 4);
             _txtLog = new TextBox
             {
                 Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical,
                 Font = new Font("Consolas", 9f), BackColor = Color.FromArgb(250, 250, 250)
             };
-            right.Controls.Add(_txtLog, 0, 3);
+            right.Controls.Add(_txtLog, 0, 5);
 
             split.Panel1.Controls.Add(_grid);
             split.Panel2.Controls.Add(right);
@@ -165,10 +187,11 @@ namespace IISHotFixer.UI
 
         private Control BuildBottom()
         {
-            var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1 };
+            var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1 };
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
 
             _lblStatus = new Label { Text = "就绪", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(70, 70, 70) };
@@ -177,6 +200,8 @@ namespace IISHotFixer.UI
             _btnLocalScan.Click += delegate { RefreshLocalInfo(); };
             _btnGenScript = MakeButton("生成目标修复脚本", 160);
             _btnGenScript.Click += delegate { GenerateScript(); };
+            _btnCopyTarget = MakeButton("复制目标补丁链接", 150);
+            _btnCopyTarget.Click += delegate { CopyTargetLinks(); };
             _btnLocalFix = MakeButton("一键修复本机", 120);
             _btnLocalFix.Font = new Font(Font, FontStyle.Bold);
             _btnLocalFix.Click += delegate { StartLocalFix(); };
@@ -184,7 +209,8 @@ namespace IISHotFixer.UI
             bar.Controls.Add(_lblStatus, 0, 0);
             bar.Controls.Add(_btnLocalScan, 1, 0);
             bar.Controls.Add(_btnGenScript, 2, 0);
-            bar.Controls.Add(_btnLocalFix, 3, 0);
+            bar.Controls.Add(_btnCopyTarget, 3, 0);
+            bar.Controls.Add(_btnLocalFix, 4, 0);
             return bar;
         }
 
@@ -193,13 +219,41 @@ namespace IISHotFixer.UI
             return new Button { Text = text, Width = width, Height = 28, FlatStyle = FlatStyle.System };
         }
 
+        /// <summary>解析“端口”输入框：逗号/空格/分号分隔，范围 1-65535，去重保序。</summary>
+        private static int[] ParsePortList(string text, List<string> warnings)
+        {
+            var result = new List<int>();
+            if (string.IsNullOrEmpty(text)) return result.ToArray();
+            foreach (string part in text.Split(new[] { ',', '，', ' ', ';', '；', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int p;
+                if (int.TryParse(part.Trim(), out p) && p >= 1 && p <= 65535)
+                {
+                    if (!result.Contains(p)) result.Add(p);
+                }
+                else if (warnings != null)
+                {
+                    warnings.Add("忽略无效端口：" + part.Trim());
+                }
+            }
+            return result.ToArray();
+        }
+
         // ------------------------------------------------------------------ 扫描
         private void StartScan()
         {
             if (_worker != null && _worker.IsAlive) return;
 
             var warnings = new List<string>();
-            int[] ports = _chkHttps.Checked ? new[] { 80, 443, 8080, 8443 } : new[] { 80, 8080 };
+            int[] ports = ParsePortList(_txtPorts.Text, warnings);
+            if (ports.Length == 0) ports = _chkHttps.Checked ? new[] { 80, 443, 8080, 8443 } : new[] { 80, 8080 };
+            if (_chkHttps.Checked)
+            {
+                var withHttps = new List<int>(ports);
+                if (!withHttps.Contains(443)) withHttps.Add(443);
+                if (!withHttps.Contains(8443)) withHttps.Add(8443);
+                ports = withHttps.ToArray();
+            }
             _targets = TargetParser.Parse(_txtTargets.Text, ports, _chkHttps.Checked, warnings);
             foreach (string w in warnings) AppendLog(w, LogLevel.Warning);
 
@@ -292,6 +346,21 @@ namespace IISHotFixer.UI
                     row.Cells[8].Value = r.Verdict ?? "";
                     row.Cells[9].Value = r.ElapsedMs + "ms";
                     row.Cells[10].Value = r.Note ?? "";
+                    List<TargetPatchOption> opts = RemoteFixPlanner.Candidates(r);
+                    if (opts.Count == 0)
+                    {
+                        row.Cells[11].Value = "";
+                        row.Cells[11].ToolTipText = "";
+                    }
+                    else
+                    {
+                        var kbNames = new List<string>();
+                        foreach (TargetPatchOption o in opts) kbNames.Add("KB" + o.KbNumber);
+                        string allKbs = string.Join(" ", kbNames.ToArray());
+                        row.Cells[11].Value = opts.Count <= 2 ? allKbs : ("KB" + opts[0].KbNumber + " 等 " + opts.Count + " 个（双击查看）");
+                        row.Cells[11].ToolTipText = allKbs + "\n（双击该单元格查看完整方案与下载链接）";
+                    }
+                    if (_grid.SelectedRows.Count > 0 && _grid.SelectedRows[0] == row) ShowTargetPlans();
 
                     if (r.Verified) { row.DefaultCellStyle.BackColor = Color.FromArgb(255, 226, 226); row.Cells[6].Style.Font = new Font(Font, FontStyle.Bold); }
                     else if (IsHit(r)) { row.DefaultCellStyle.BackColor = Color.FromArgb(226, 255, 226); }
@@ -373,9 +442,26 @@ namespace IISHotFixer.UI
                 {
                     foreach (PatchPlan p in plans)
                     {
-                        if (string.IsNullOrEmpty(p.KbNumber))
+                        string local = OfflinePackageStore.FindFor(p, OfflinePackageStore.DefaultDirectory);
+                        if (string.IsNullOrEmpty(p.KbNumber) && string.IsNullOrEmpty(local))
                         {
-                            AppendLog("跳过 " + p.DisplayName + "：无官方补丁（" + (p.Note ?? "") + "）", LogLevel.Warning);
+                            AppendLog("跳过 " + p.DisplayName + "：无官方补丁（" + (p.Note ?? "") + "），patches 目录也没有匹配的本地包", LogLevel.Warning);
+                            continue;
+                        }
+                        if (!string.IsNullOrEmpty(local))
+                        {
+                            try
+                            {
+                                Log("使用本地离线补丁包：" + local, LogLevel.Info);
+                                var sig = new SignatureVerifier().Verify(local);
+                                Log("签名校验：" + sig.Message + (sig.SignerName == null ? "" : "（" + sig.SignerName + "）"),
+                                    sig.Valid ? LogLevel.Success : LogLevel.Error);
+                                if (!sig.Valid) continue;
+                                var inst0 = new Installer(new SystemProcessRunner()).Install(local, PackageKind.Ms, true);
+                                Log(inst0.Message, inst0.Success ? LogLevel.Success : LogLevel.Error);
+                                if (inst0.RestartRequired) Log("需要重启后生效。", LogLevel.Warning);
+                            }
+                            catch (Exception ex) { Log("本地包安装异常：" + ex.Message, LogLevel.Error); }
                             continue;
                         }
                         try
@@ -440,42 +526,168 @@ namespace IISHotFixer.UI
             if (idx < 0 || idx >= _results.Count) return;
             RemoteResult r = _results[idx];
 
-            using (var dlg = new SaveFileDialog
+            try
             {
-                FileName = "Repair-IISHotFixer-" + r.Target.Host.Replace(':', '_') + ".ps1",
-                Filter = "PowerShell 脚本|*.ps1|所有文件|*.*"
-            })
-            {
-                if (dlg.ShowDialog() != DialogResult.OK) return;
                 string script = RepairScriptBuilder.Build(r.Target.Host, r.IisVersion, r.AspNetVersion);
-                File.WriteAllText(dlg.FileName, script, new UTF8Encoding(true));
-                AppendLog("已生成修复脚本：" + dlg.FileName, LogLevel.Success);
-                MessageBox.Show("脚本已生成。\r\n在目标机管理员 PowerShell 执行，或：\r\n" +
-                                "Invoke-Command -ComputerName " + r.Target.Host + " -FilePath .\\" + Path.GetFileName(dlg.FileName),
+                string path = NextExportPath("Repair-IISHotFixer-" + r.Target.Host.Replace(':', '_') + ".ps1");
+                File.WriteAllText(path, script, new UTF8Encoding(true));
+                AppendLog("已生成修复脚本：" + path, LogLevel.Success);
+                CopyPathQuiet(path);
+                MessageBox.Show("脚本已生成到程序目录 exports：\r\n" + path + "\r\n\r\n在目标机管理员 PowerShell 执行，或：\r\n" +
+                                "Invoke-Command -ComputerName " + r.Target.Host + " -FilePath '" + path + "'",
                     "完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
+            catch (Exception ex)
+            {
+                AppendLog("生成修复脚本失败: " + ex.Message, LogLevel.Error);
+                MessageBox.Show("生成修复脚本失败: " + ex.Message, "失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private static string NextExportPath(string fileName)
+        {
+            string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "exports");
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, fileName);
+            if (!File.Exists(path)) return path;
+            string name = Path.GetFileNameWithoutExtension(fileName);
+            string ext = Path.GetExtension(fileName);
+            int n = 1;
+            while (File.Exists(path)) path = Path.Combine(dir, name + "-" + (n++).ToString() + ext);
+            return path;
+        }
+
+        private static void CopyPathQuiet(string path)
+        {
+            try { Clipboard.SetText(path); } catch { }
+        }
+
+        private RemoteResult SelectedResult()
+        {
+            if (_grid == null || _grid.SelectedRows.Count == 0) return null;
+            object tag = _grid.SelectedRows[0].Tag;
+            if (tag is int && (int)tag >= 0 && (int)tag < _results.Count) return _results[(int)tag];
+            return null;
+        }
+
+        private void ShowTargetPlans()
+        {
+            if (_txtTargetPlans == null) return;
+            RemoteResult r = SelectedResult();
+            _txtTargetPlans.Text = r == null ? "" : BuildTargetPlanText(r);
+        }
+
+        private static string BuildTargetPlanText(RemoteResult r)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("目标: " + r.Target.Url + "   IIS: " + (r.IisVersion ?? "?") + "   ASP.NET: " + (r.AspNetVersion ?? "?"));
+            sb.AppendLine("判定: " + (r.Verdict ?? "?"));
+            List<TargetPatchOption> opts = RemoteFixPlanner.Candidates(r);
+            if (opts.Count == 0)
+            {
+                sb.AppendLine("没有可用于匹配补丁的 IIS/ASP.NET 指纹（目标不可达或未识别为 IIS/ASP.NET）。");
+                return sb.ToString();
+            }
+            sb.AppendLine("远程读不到目标机 OS 版本和 System.Web.dll 文件版本，下面是按 ASP.NET 分支列出的候选补丁，精确 KB 请在目标机跑本机检测/修复脚本确认:");
+            foreach (TargetPatchOption o in opts)
+            {
+                sb.AppendLine("· KB" + o.KbNumber + "  [" + o.BranchText + "]  " + o.OsText);
+                sb.AppendLine("    " + o.OfficialPageUrl);
+                sb.AppendLine("    " + o.CatalogSearchUrl);
+                sb.AppendLine("    文件: " + o.SuggestedFileName);
+            }
+            return sb.ToString();
+        }
+
+        private void CopyTargetLinks()
+        {
+            RemoteResult r = SelectedResult();
+            if (r == null)
+            {
+                MessageBox.Show("请先在结果表中选中一个目标。", "复制目标补丁链接", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            List<TargetPatchOption> opts = RemoteFixPlanner.Candidates(r);
+            if (opts.Count == 0)
+            {
+                MessageBox.Show("该目标没有可用于匹配补丁的信息。", "复制目标补丁链接", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            var sb = new StringBuilder();
+            sb.AppendLine("目标: " + r.Target.Url);
+            foreach (TargetPatchOption o in opts)
+            {
+                sb.AppendLine("KB" + o.KbNumber + "  [" + o.BranchText + "]  " + o.OsText);
+                sb.AppendLine("  官方页面: " + o.OfficialPageUrl);
+                sb.AppendLine("  更新目录: " + o.CatalogSearchUrl);
+                sb.AppendLine("  建议文件名: " + o.SuggestedFileName);
+            }
+            try
+            {
+                Clipboard.SetText(sb.ToString());
+                AppendLog("已复制目标 " + r.Target.Url + " 的候选补丁链接（" + opts.Count + " 个 KB）。", LogLevel.Success);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("复制失败: " + ex.Message, "复制目标补丁链接", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void ShowTargetPlanDialog()
+        {
+            RemoteResult r = SelectedResult();
+            if (r == null) return;
+            var f = new Form
+            {
+                Text = "目标修复方案 - " + r.Target.Url,
+                Width = 880, Height = 640, StartPosition = FormStartPosition.CenterParent,
+                Font = Font, MinimizeBox = false, ShowInTaskbar = false
+            };
+            var tl = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(8) };
+            tl.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            tl.RowStyles.Add(new RowStyle(SizeType.Absolute, 44f));
+            var tb = new TextBox
+            {
+                Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Both, WordWrap = false,
+                Font = new Font("Consolas", 9f), Text = BuildTargetPlanText(r)
+            };
+            var btn = new Button { Text = "复制全部补丁链接", AutoSize = true, Anchor = AnchorStyles.Right };
+            btn.Click += delegate { CopyTargetLinks(); };
+            tl.Controls.Add(tb, 0, 0);
+            tl.Controls.Add(btn, 0, 1);
+            f.Controls.Add(tl);
+            f.ShowDialog(this);
         }
 
         private void ExportCsv()
         {
             if (_results.Count == 0) { MessageBox.Show("还没有结果。"); return; }
-            using (var dlg = new SaveFileDialog { FileName = "nemes-scan-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".csv", Filter = "CSV|*.csv" })
+            var sb = new StringBuilder();
+            sb.AppendLine("目标,端口,主机名,状态,Server,IIS,ASP.NET,验证,命中载体,标题,结论,耗时ms,备注,修复方案KB");
+            foreach (RemoteResult r in _results)
             {
-                if (dlg.ShowDialog() != DialogResult.OK) return;
-                var sb = new StringBuilder();
-                sb.AppendLine("目标,端口,主机名,状态,Server,IIS,ASP.NET,验证,命中载体,标题,结论,耗时ms,备注");
-                foreach (RemoteResult r in _results)
-                {
-                    sb.AppendLine(string.Join(",", new string[] {
-                        Q(r.Target.Url), r.Target.Port.ToString(), Q(r.HostName),
-                        r.TcpOpen ? (r.StatusCode > 0 ? r.StatusCode.ToString() : "开放") : "不可达",
-                        Q(r.Server), Q(r.IisVersion), Q(r.AspNetVersion),
-                        r.Verified ? "已验证" : (r.TriedCarriers > 0 ? "未命中" : ""),
-                        Q(r.Carrier), Q(r.Title),
-                        Q(r.Verdict), r.ElapsedMs.ToString(), Q(r.Note) }));
-                }
-                File.WriteAllText(dlg.FileName, sb.ToString(), new UTF8Encoding(true));
-                AppendLog("已导出 " + _results.Count + " 行到 " + dlg.FileName, LogLevel.Success);
+                var kbNames = new List<string>();
+                foreach (TargetPatchOption o in RemoteFixPlanner.Candidates(r)) kbNames.Add("KB" + o.KbNumber);
+                sb.AppendLine(string.Join(",", new string[] {
+                    Q(r.Target.Url), r.Target.Port.ToString(), Q(r.HostName),
+                    r.TcpOpen ? (r.StatusCode > 0 ? r.StatusCode.ToString() : "开放") : "不可达",
+                    Q(r.Server), Q(r.IisVersion), Q(r.AspNetVersion),
+                    r.Verified ? "已验证" : (r.TriedCarriers > 0 ? "未命中" : ""),
+                    Q(r.Carrier), Q(r.Title),
+                    Q(r.Verdict), r.ElapsedMs.ToString(), Q(r.Note), Q(string.Join(" ", kbNames.ToArray())) }));
+            }
+            try
+            {
+                string path = NextExportPath("nemes-scan-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".csv");
+                File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
+                AppendLog("已导出 " + _results.Count + " 行到 " + path, LogLevel.Success);
+                CopyPathQuiet(path);
+                MessageBox.Show("已导出 " + _results.Count + " 行到程序目录 exports：\r\n" + path + "\r\n\r\n路径已复制到剪贴板。", "导出成功", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                AppendLog("导出 CSV 失败: " + ex.Message, LogLevel.Error);
+                MessageBox.Show("导出 CSV 失败: " + ex.Message, "导出失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

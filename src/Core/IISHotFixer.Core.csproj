@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.ServiceProcess" />
+    <Reference Include="System.Management" />
   </ItemGroup>
 </Project>

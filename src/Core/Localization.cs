@@ -117,7 +117,7 @@ namespace IISHotFixer.Core
             Add("ui.col.release", "Release", "Release");
             Add("ui.col.risk", "风险", "Risk");
             Add("ui.col.reason", "说明", "Details");
-            Add("ui.plan.hint", "针对受影响分支，按本机系统动态匹配的官方更新（双击一行打开官方页面）：", "Official updates matched to this machine's OS and affected branches (double-click a row to open the official page):");
+            Add("ui.plan.hint", "针对受影响分支，按本机系统动态匹配的官方更新；离线环境把 KB*.msu 放进程序目录 patches\\ 即自动匹配（双击一行打开官方页面）：", "Official updates matched to this machine's OS and affected branches; in offline environments drop KB*.msu into the patches\\ folder beside the exe for automatic matching (double-click a row to open the official page):");
             Add("ui.plan.col.branch", "分支", "Branch");
             Add("ui.plan.col.current", "当前版本", "Current");
             Add("ui.plan.col.required", "目标基线", "Target Baseline");
@@ -204,6 +204,7 @@ namespace IISHotFixer.Core
                 "If you have security concerns about the binary, inspect the code and compile from source yourself instead of trusting any pre-built package.");
             Add("about.links", "项目链接（点击可在浏览器中打开）", "Project links (click to open in browser)");
             Add("about.link.toolRepo", "本工具 GitHub 仓库", "Tool GitHub repository");
+            Add("about.link.upstream", "上游项目 DotNet.NemesIIS.Hot.Fix（MIT 来源）", "Upstream DotNet.NemesIIS.Hot.Fix (MIT origin)");
             Add("about.link.utilRepo", "Wangcaisoft.DotNet.Util（图标来源）GitHub", "Wangcaisoft.DotNet.Util (icon source) GitHub");
             Add("about.link.utilNuget", "Wangcaisoft.DotNet.Util NuGet", "Wangcaisoft.DotNet.Util NuGet");
             Add("about.link.newlifeCore", "NewLife.Core（版本号方案参考）NuGet", "NewLife.Core (versioning reference) NuGet");
@@ -241,7 +242,23 @@ namespace IISHotFixer.Core
             Add("dlg.package.title", "选择从微软官方下载的补丁包", "Select a package downloaded from Microsoft");
             Add("dlg.package.filter", "更新包 (*.msu;*.exe)|*.msu;*.exe|所有文件 (*.*)|*.*", "Update packages (*.msu;*.exe)|*.msu;*.exe|All files (*.*)|*.*");
             Add("msg.packageSelected", "已选择本地补丁包: ", "Selected local package: ");
-            Add("msg.offlineNeedPackage", "离线模式下请先选择本地补丁包。", "Select a local package first in offline mode.");
+            Add("msg.offlineNeedPackage", "离线模式下请先选择本地补丁包。\n可在「修复方案」页点「复制下载链接」，用别的设备下载好 .msu 后再拷回来导入。", "Select a local package first in offline mode.\nUse \"Copy download links\" on the Repair Plan tab to fetch the .msu on another device, then copy it back and import it.");
+            Add("ui.plan.localTag", "本地包", "local");
+            Add("msg.offlineLocalFound", "已匹配到本地离线补丁包：", "Matched local offline packages: ");
+            Add("msg.offlineLocalFoundTail", " 个（目录：", " (directory: ");
+            Add("msg.offlinePatchDir", "离线补丁目录（放入 KBxxxxxxx.msu 即自动匹配）：", "Offline patch directory (drop KBxxxxxxx.msu here for auto match): ");
+            Add("msg.offlineHowTo", "把对应 KB 的 .msu 放进下面的目录，或点「选择本地补丁包」手动指定后再执行修复：",
+                "Put the matching .msu into the directory below, or pick it manually with Select local package, then repair again:");
+            Add("msg.offlineNoLocal", "没有可用的本地补丁包，已跳过：", "No usable local package, skipped: ");
+            Add("msg.offlineUseLocal", "使用本地补丁包：", "Using local package: ");
+            Add("ui.button.copyLinks", "复制下载链接", "Copy download links");
+            Add("msg.copyLinksNoKb", "该操作系统已停止支持，微软不提供对应官方补丁链接。", "This OS is out of support; Microsoft provides no matching official patch link.");
+            Add("msg.copyLinksNotes", "更新说明：", "Release notes: ");
+            Add("msg.copyLinksPage", "官方页面：", "Official page: ");
+            Add("msg.copyLinksCatalog", "更新目录：", "Update Catalog: ");
+            Add("msg.copyLinksFile", "建议文件名：", "Suggested file name: ");
+            Add("msg.copyLinksOk", "已复制补丁下载链接，共方案数：", "Copied patch download links, plans: ");
+            Add("msg.copyLinksFail", "复制失败: ", "Copy failed: ");
             Add("msg.onlineNeedUrl",
                 "在线下载模式需要补丁包的官方直接下载地址（从微软更新目录复制下载链接）。\n\n" +
                 "如果没有直链，建议使用【① Windows Update 一键安装】或先打开官方页面手动下载后改用离线导入。\n\n" +
@@ -264,6 +281,13 @@ namespace IISHotFixer.Core
             Add("msg.wuaFoundSuffix", " 个匹配更新", " matching updates");
             Add("progress.wuaInstall", "正在下载并安装更新...", "Downloading and installing the update...");
             Add("msg.restartNeeded", "注意：需要重启服务器（或至少重启 IIS）后修复才会生效。", "Note: restart the server (or at least IIS) for the fix to take effect.");
+        Add("msg.restartBeforeVerify", "补丁已安装，但 .NET Framework 累积更新需要重启计算机后才能生效（仅重启 IIS 服务不够）。本次不再自动复验；重启后请再点「重新检测」进行复验。", "The patch is installed, but a .NET Framework cumulative update takes effect only after the computer restarts (restarting IIS alone is not enough). Automatic verification is skipped; restart the computer and click Rescan to verify.");
+        Add("progress.checkInstalled", "正在检查本机是否已安装补丁 ", "Checking if the patch is already installed: ");
+        Add("msg.alreadyInstalled", "本机已安装补丁 ", "Patch already installed on this machine: ");
+        Add("msg.alreadyInstalledTail", "，无需重复安装；如尚未重启，需重启计算机后补丁才会生效。", ". No need to reinstall; if the computer has not been restarted yet, restart it for the patch to take effect.");
+        Add("msg.restartNowAsk", "补丁已安装完成，需要重启计算机才能生效（仅重启 IIS 服务不够）。是否立即重启计算机？\r\n\r\n选「否」可稍后手动重启，重启后再点「重新检测」进行复验。", "The patch is installed and needs a computer restart to take effect (restarting IIS alone is not enough). Restart the computer now?\r\n\r\nChoose No to restart later, then click Rescan to verify.");
+        Add("msg.rebooting", "已发起重启：系统将在 10 秒后重启。", "Restart initiated: the system will restart in 10 seconds.");
+        Add("msg.rebootManual", "已选择稍后手动重启：请自行重启计算机后再点「重新检测」复验。", "Restart postponed: restart the computer manually, then click Rescan to verify.");
             Add("progress.done", "完成", "Done");
             Add("progress.acquire", "正在获取补丁包...", "Acquiring the update package...");
             Add("progress.verifySig", "正在校验微软数字签名...", "Verifying the Microsoft digital signature...");

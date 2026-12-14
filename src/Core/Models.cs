@@ -172,6 +172,8 @@ namespace IISHotFixer.Core
         public bool RequiresRestart { get; set; }
         /// <summary>补充提示（如 26H2 特殊阈值、3.5 完整产品更新等）。</summary>
         public string Note { get; set; }
+        /// <summary>离线包目录 patches\ 中匹配到本计划的补丁包绝对路径（无则 null）。</summary>
+        public string LocalPackage { get; set; }
 
         /// <summary>下拉框中显示的可读文本：分支 + KB + 修复基线。</summary>
         public override string ToString()
