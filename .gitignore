@@ -1,5 +1,6 @@
-# 编译产物（不入库，用 build.ps1 生成）
-/build/
+# 编译产物（build.ps1 生成；仅发布版 NemesIIS.exe 入库，其余本地）
+/build/*
+!/build/NemesIIS.exe
 /bin/
 /obj/
 /release/
