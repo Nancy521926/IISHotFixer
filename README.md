@@ -41,6 +41,8 @@
 
 ## 快速开始
 
+仓库里直接带了编译好的单文件：`build\NemesIIS.exe`（可直接运行，免编译）。
+
 ```powershell
 # 1. 编译（只需 dotnet SDK 里的 Roslyn csc，不需要 VS / MSBuild）
 powershell -ExecutionPolicy Bypass -File .\build.ps1
