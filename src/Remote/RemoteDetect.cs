@@ -86,7 +86,8 @@ namespace IISHotFixer.Remote
                 {
                     foreach (string ip in ExpandCidr(line, warnings))
                     {
-                        AddUnique(list, seen, new TargetSpec { Raw = line, Host = ip, Port = 80, Https = false });
+                        foreach (int p in defaultPorts)
+                            AddUnique(list, seen, new TargetSpec { Raw = line, Host = ip, Port = p, Https = p == 443 || p == 8443 });
                         if (scanHttpsToo) AddUnique(list, seen, new TargetSpec { Raw = line, Host = ip, Port = 443, Https = true });
                     }
                     continue;

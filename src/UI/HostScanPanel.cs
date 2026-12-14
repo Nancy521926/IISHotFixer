@@ -18,6 +18,7 @@ namespace IISHotFixer.UI
     public sealed class HostScanPanel : UserControl
     {
         private TextBox _txtTargets;
+        private TextBox _txtPorts;
         private TextBox _txtLocal;
         private TextBox _txtLog;
         private DataGridView _grid;
@@ -105,11 +106,17 @@ namespace IISHotFixer.UI
             opts2.Controls.Add(_numTimeout);
             opts2.Controls.Add(new Label { Text = "ms", AutoSize = true, Padding = new Padding(1, 6, 0, 0) });
 
+            var opts3 = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+            opts3.Controls.Add(new Label { Text = "端口", AutoSize = true, Padding = new Padding(0, 6, 2, 0) });
+            _txtPorts = new TextBox { Width = 120, Text = "80,8080,443,8443" };
+            opts3.Controls.Add(_txtPorts);
+
             right.Controls.Add(_btnScan);
             right.Controls.Add(_btnStop);
             right.Controls.Add(_btnExport);
             right.Controls.Add(opts);
             right.Controls.Add(opts2);
+            right.Controls.Add(opts3);
 
             outer.Controls.Add(left, 0, 0);
             outer.Controls.Add(right, 1, 0);
@@ -193,13 +200,41 @@ namespace IISHotFixer.UI
             return new Button { Text = text, Width = width, Height = 28, FlatStyle = FlatStyle.System };
         }
 
+        /// <summary>解析“端口”输入框：逗号/空格/分号分隔，范围 1-65535，去重保序。</summary>
+        private static int[] ParsePortList(string text, List<string> warnings)
+        {
+            var result = new List<int>();
+            if (string.IsNullOrEmpty(text)) return result.ToArray();
+            foreach (string part in text.Split(new[] { ',', '，', ' ', ';', '；', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int p;
+                if (int.TryParse(part.Trim(), out p) && p >= 1 && p <= 65535)
+                {
+                    if (!result.Contains(p)) result.Add(p);
+                }
+                else if (warnings != null)
+                {
+                    warnings.Add("忽略无效端口：" + part.Trim());
+                }
+            }
+            return result.ToArray();
+        }
+
         // ------------------------------------------------------------------ 扫描
         private void StartScan()
         {
             if (_worker != null && _worker.IsAlive) return;
 
             var warnings = new List<string>();
-            int[] ports = _chkHttps.Checked ? new[] { 80, 443, 8080, 8443 } : new[] { 80, 8080 };
+            int[] ports = ParsePortList(_txtPorts.Text, warnings);
+            if (ports.Length == 0) ports = _chkHttps.Checked ? new[] { 80, 443, 8080, 8443 } : new[] { 80, 8080 };
+            if (_chkHttps.Checked)
+            {
+                var withHttps = new List<int>(ports);
+                if (!withHttps.Contains(443)) withHttps.Add(443);
+                if (!withHttps.Contains(8443)) withHttps.Add(8443);
+                ports = withHttps.ToArray();
+            }
             _targets = TargetParser.Parse(_txtTargets.Text, ports, _chkHttps.Checked, warnings);
             foreach (string w in warnings) AppendLog(w, LogLevel.Warning);
 
