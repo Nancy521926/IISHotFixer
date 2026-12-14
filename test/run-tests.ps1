@@ -1,4 +1,4 @@
-# 一键跑测试：编 build.ps1 的产物 + 两套自包含冒烟（不联网、不需要真实 IIS）
+﻿# 一键跑测试：编 build.ps1 的产物 + 两套自包含冒烟（不联网、不需要真实 IIS）
 # 用法： powershell -ExecutionPolicy Bypass -File .\test\run-tests.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)

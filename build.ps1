@@ -1,4 +1,4 @@
-# 编译 NemesIIS 修复工具（net462 / WinForms，Roslyn csc 单文件直出，不依赖 MSBuild）
+﻿# 编译 NemesIIS 修复工具（net462 / WinForms，Roslyn csc 单文件直出，不依赖 MSBuild）
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $csc = 'D:\Base\apps\dotnet3-sdk\current\sdk\3.1.426\Roslyn\bincore\csc.dll'
