@@ -1,0 +1,22 @@
+# 编译产物（不入库，用 build.ps1 生成）
+/build/
+/bin/
+/obj/
+/release/
+
+# 测试可执行文件与本地产物
+/test/*.exe
+*.pdb
+*.user
+*.suo
+
+# 逆向过程的本地工作区（第三方程序解包产物，不入库）
+/reverse/
+/py313/
+/unpack.py
+/unpack_pyz.py
+/dl_exe.py
+
+# 日志与导出
+*.log
+nemes-scan-*.csv

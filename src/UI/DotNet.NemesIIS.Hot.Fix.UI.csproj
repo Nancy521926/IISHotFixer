@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net462</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>DotNet.NemesIIS.Hot.Fix</AssemblyName>
+    <RootNamespace>DotNet.NemesIIS.Hot.Fix.UI</RootNamespace>
+    <!-- 启用 SDK 自动生成 AssemblyInfo，使 Directory.Build.props 的日期式版本写入 exe -->
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <!-- 不生成 exe.config：net462 的 exe 已内嵌 TargetFrameworkAttribute，CLR v4.0 会自动识别，无需 supportedRuntime 声明 -->
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <!-- Wangcaisoft.DotNet.Util 的 NuGet 图标，作为 Win32 应用图标嵌入单文件 exe -->
+    <ApplicationIcon>AppIcon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <!-- UI 直接编译 Core 源码，产出单文件 exe，避免附带 Core.dll -->
+  <ItemGroup>
+    <Compile Include="..\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
+    <Reference Include="System.ServiceProcess" />
+  </ItemGroup>
+  <!-- 同一 ico 既是 exe 文件图标(ApplicationIcon)，也作为资源供 Form.Icon 读取 -->
+  <ItemGroup>
+    <EmbeddedResource Include="AppIcon.ico" LogicalName="DotNet.NemesIIS.Hot.Fix.UI.AppIcon.ico" />
+  </ItemGroup>
+</Project>
