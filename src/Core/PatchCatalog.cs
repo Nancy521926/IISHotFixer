@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace NemesIIS.Core
+namespace IISHotFixer.Core
 {
     /// <summary>
     /// 补丁矩阵：微软 2026-12-08 .NET Framework 累积更新（CVE-2026-142748）。

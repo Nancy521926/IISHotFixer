@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace NemesIIS.Core
+namespace IISHotFixer.Core
 {
     /// <summary>界面语言。</summary>
     public enum AppLanguage
@@ -89,8 +89,8 @@ namespace NemesIIS.Core
         private static void Build()
         {
             // ---------- 窗口通用 ----------
-            Add("app.title", "NemesIIS 漏洞修复工具  ·  CVE-2026-142748", "NemesIIS Vulnerability Fix Tool  ·  CVE-2026-142748");
-            Add("ui.header.title", "CVE-2026-142748 (NemesIIS) 漏洞检测与修复工具", "CVE-2026-142748 (NemesIIS) Detection and Fix Tool");
+            Add("app.title", "IISHotFixer 漏洞修复工具  ·  CVE-2026-142748", "IISHotFixer Vulnerability Fix Tool  ·  CVE-2026-142748");
+            Add("ui.header.title", "CVE-2026-142748 漏洞检测与修复工具", "CVE-2026-142748 Detection and Fix Tool");
             Add("ui.header.sub", "针对 IIS + 经典 ASP.NET (.NET Framework) 远程代码执行漏洞 · 免安装绿色工具 · 零第三方依赖", "Remote code execution in IIS + classic ASP.NET (.NET Framework) · Portable, no-install · Zero third-party dependencies");
             Add("ui.language", "语言：", "Language:");
             Add("ui.status.ready", "就绪", "Ready");
@@ -192,9 +192,9 @@ namespace NemesIIS.Core
             // ---------- 关于页 ----------
             Add("about.title", "关于本程序", "About This Tool");
             Add("about.desc",
-                "NemesIIS 是一款免安装、零第三方依赖的绿色工具，用于检测并修复 Windows 上的 CVE-2026-142748（NemesIIS）远程代码执行漏洞。\r\n" +
+                "IISHotFixer 是一款免安装、零第三方依赖的绿色工具，用于检测并修复 Windows 上的 CVE-2026-142748（NemesIIS）远程代码执行漏洞。\r\n" +
                 "支持 Windows 服务器与客户端，基于 .NET Framework 4.6.2 构建，双击即可运行。",
-                "NemesIIS is a portable, zero-third-party-dependency tool for detecting and remediating CVE-2026-142748 (NemesIIS) RCE on Windows.\r\n" +
+                "IISHotFixer is a portable, zero-third-party-dependency tool for detecting and remediating CVE-2026-142748 (NemesIIS) RCE on Windows.\r\n" +
                 "It supports Windows Server and client, is built on .NET Framework 4.6.2, and runs by double-clicking.");
             Add("about.version", "版本：", "Version: ");
             Add("about.license",
@@ -281,7 +281,7 @@ namespace NemesIIS.Core
             Add("msg.exportFail", "导出失败: ", "Export failed: ");
 
             // ---------- 报告与风险 ----------
-            Add("report.title", "CVE-2026-142748 (NemesIIS) 漏洞检测报告", "CVE-2026-142748 (NemesIIS) Scan Report");
+            Add("report.title", "CVE-2026-142748 漏洞检测报告", "CVE-2026-142748 Scan Report");
             Add("report.host", "主机: ", "Host: ");
             Add("report.time", "扫描时间(UTC): ", "Scan time (UTC): ");
             Add("report.section.os", "【操作系统】", "[Operating System]");

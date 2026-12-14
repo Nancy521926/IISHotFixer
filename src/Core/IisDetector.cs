@@ -1,6 +1,6 @@
 using System;
 
-namespace NemesIIS.Core
+namespace IISHotFixer.Core
 {
     /// <summary>
     /// IIS / ASP.NET 暴露面检测。漏洞仅在实际启用经典 ASP.NET 时形成远程可利用入口。

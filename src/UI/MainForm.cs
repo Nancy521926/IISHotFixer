@@ -5,9 +5,9 @@ using System.Drawing;
 using System.IO;
 using System.Threading;
 using System.Windows.Forms;
-using NemesIIS.Core;
+using IISHotFixer.Core;
 
-namespace NemesIIS.UI
+namespace IISHotFixer.UI
 {
     /// <summary>
     /// 主窗体：向导式界面。
@@ -69,7 +69,7 @@ namespace NemesIIS.UI
             try
             {
                 var asm = typeof(MainForm).Assembly;
-                using (var stream = asm.GetManifestResourceStream("NemesIIS.UI.AppIcon.ico"))
+                using (var stream = asm.GetManifestResourceStream("IISHotFixer.UI.AppIcon.ico"))
                 {
                     if (stream != null) Icon = new Icon(stream);
                 }
@@ -388,7 +388,7 @@ namespace NemesIIS.UI
                 AutoSize = true, Margin = new Padding(0, 16, 0, 8)
             });
 
-            AddLinkRow(root, L.Get("about.link.toolRepo"), "https://github.com/cuiwenyuan/NemesIIS");
+            AddLinkRow(root, L.Get("about.link.toolRepo"), "https://github.com/cuiwenyuan/DotNet.NemesIIS.Hot.Fix");
             AddLinkRow(root, L.Get("about.link.utilRepo"), "https://github.com/cuiwenyuan/DotNet.Util");
             AddLinkRow(root, L.Get("about.link.utilNuget"), "https://www.nuget.org/packages/Wangcaisoft.DotNet.Util");
             AddLinkRow(root, L.Get("about.link.newlifeCore"), "https://www.nuget.org/packages/NewLife.Core");
@@ -773,7 +773,7 @@ namespace NemesIIS.UI
                 }
 
                 // mode 1/2：在线下载 或 离线导入本地包
-                string cacheDir = Path.Combine(Path.GetTempPath(), "NemesIISHotFix");
+                string cacheDir = Path.Combine(Path.GetTempPath(), "IISHotFixer");
                 string ext = source.EndsWith(".msu", StringComparison.OrdinalIgnoreCase) ? ".msu" : ".exe";
                 string dest = Path.Combine(cacheDir, "KB" + (plan.KbNumber ?? "patch") + "_" + plan.Branch + ext);
 

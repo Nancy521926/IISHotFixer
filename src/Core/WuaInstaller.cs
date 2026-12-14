@@ -3,7 +3,7 @@ using System.Collections;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-namespace NemesIIS.Core
+namespace IISHotFixer.Core
 {
     /// <summary>
     /// 通过 Windows Update Agent (WUA) COM API 的后期绑定（纯反射，无程序集引用、无 NuGet）

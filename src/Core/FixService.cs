@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace NemesIIS.Core
+namespace IISHotFixer.Core
 {
     /// <summary>
     /// 修复流程编排：获取（在线下载/离线导入）→ 数字签名校验 → 静默安装 → 安装结果。

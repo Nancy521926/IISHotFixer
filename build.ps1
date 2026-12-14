@@ -1,11 +1,11 @@
-﻿# 编译 NemesIIS 修复工具（net462 / WinForms，Roslyn csc 单文件直出，不依赖 MSBuild）
+﻿# 编译 IISHotFixer 修复工具（net462 / WinForms，Roslyn csc 单文件直出，不依赖 MSBuild）
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $csc = 'D:\Base\apps\dotnet3-sdk\current\sdk\3.1.426\Roslyn\bincore\csc.dll'
 $fw = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
 if (-not (Test-Path $csc)) { throw "找不到 csc: $csc" }
 
-$out = Join-Path $root 'build\NemesIIS.exe'
+$out = Join-Path $root 'build\IISHotFixer.exe'
 if (-not (Test-Path (Join-Path $root 'build'))) { New-Item -ItemType Directory -Path (Join-Path $root 'build') | Out-Null }
 
 $refs = @('mscorlib', 'System', 'System.Core', 'System.Drawing', 'System.Windows.Forms', 'System.ServiceProcess', 'System.Xml') |

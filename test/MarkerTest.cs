@@ -5,7 +5,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
-using NemesIIS.Remote;
+using IISHotFixer.Remote;
 
 namespace NemesMarkerTest
 {

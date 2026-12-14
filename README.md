@@ -1,4 +1,4 @@
-# NemesIIS Toolkit
+# IISHotFixer
 
 `CVE-2026-142748`（IIS + ASP.NET 的 WinSxS 载体注入）检测与修复工具：**一个 exe、零第三方依赖**，
 左侧检测目标主机是否可打，右侧一键修本机 .NET Framework。
@@ -41,12 +41,12 @@
 
 ## 快速开始
 
-仓库里直接带了编译好的单文件：`build\NemesIIS.exe`（可直接运行，免编译）。
+仓库里直接带了编译好的单文件：`build\IISHotFixer.exe`（可直接运行，免编译）。
 
 ```powershell
 # 1. 编译（只需 dotnet SDK 里的 Roslyn csc，不需要 VS / MSBuild）
 powershell -ExecutionPolicy Bypass -File .\build.ps1
-# 产物： build\NemesIIS.exe   （WinForms，需 .NET Framework 4.6.2+）
+# 产物： build\IISHotFixer.exe   （WinForms，需 .NET Framework 4.6.2+）
 
 # 2. 跑测试（本地假服务，正例命中 + 负例不命中，不联网）
 powershell -ExecutionPolicy Bypass -File .\test\run-tests.ps1
@@ -72,7 +72,7 @@ https://iis.corp.local       # 自动 443
 ```
 src/Core/    .NET 检测、KB 目录、WUA、报告（衍生自上游）
 src/UI/      主窗体 + HostScanPanel（主机检测面板）
-src/Remote/  TargetParser / RemoteScanner / NemesIIS.cs（载体表 + 注入链 + marker 判定）
+src/Remote/  TargetParser / RemoteScanner / IISHotFixer.cs（载体表 + 注入链 + marker 判定）
 test/        MarkerTest（正负例）/ ProbeTest / UiSmoke / run-tests.ps1
 build.ps1    单文件编译脚本
 ```

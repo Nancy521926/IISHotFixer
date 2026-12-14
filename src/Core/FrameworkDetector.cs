@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace NemesIIS.Core
+namespace IISHotFixer.Core
 {
     /// <summary>
     /// .NET Framework 分支识别与补丁级别检测。

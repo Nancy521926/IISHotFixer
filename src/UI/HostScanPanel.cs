@@ -5,10 +5,10 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
-using NemesIIS.Core;
-using NemesIIS.Remote;
+using IISHotFixer.Core;
+using IISHotFixer.Remote;
 
-namespace NemesIIS.UI
+namespace IISHotFixer.UI
 {
     /// <summary>
     /// 主机检测 + 一键修复合并面板：
@@ -442,7 +442,7 @@ namespace NemesIIS.UI
 
             using (var dlg = new SaveFileDialog
             {
-                FileName = "Repair-NemesIIS-" + r.Target.Host.Replace(':', '_') + ".ps1",
+                FileName = "Repair-IISHotFixer-" + r.Target.Host.Replace(':', '_') + ".ps1",
                 Filter = "PowerShell 脚本|*.ps1|所有文件|*.*"
             })
             {

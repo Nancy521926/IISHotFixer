@@ -2,8 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net462</TargetFramework>
     <LangVersion>7.3</LangVersion>
-    <AssemblyName>NemesIIS.Core</AssemblyName>
-    <RootNamespace>NemesIIS.Core</RootNamespace>
+    <AssemblyName>IISHotFixer.Core</AssemblyName>
+    <RootNamespace>IISHotFixer.Core</RootNamespace>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
   </PropertyGroup>
   <ItemGroup>

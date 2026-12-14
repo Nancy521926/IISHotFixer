@@ -1,6 +1,6 @@
 using System;
 
-namespace NemesIIS.Core
+namespace IISHotFixer.Core
 {
     /// <summary>OS 注册表读取抽象（测试可注入假实现）。</summary>
     public interface IOsRegistryReader

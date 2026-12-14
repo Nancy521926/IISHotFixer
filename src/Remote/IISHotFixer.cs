@@ -8,7 +8,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 
-namespace NemesIIS.Remote
+namespace IISHotFixer.Remote
 {
     /// <summary>一条 WinSxS 载体路径。</summary>
     public sealed class CarrierEntry

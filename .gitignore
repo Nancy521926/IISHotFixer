@@ -1,6 +1,6 @@
-# 编译产物（build.ps1 生成；仅发布版 NemesIIS.exe 入库，其余本地）
+# 编译产物（build.ps1 生成；仅发布版 IISHotFixer.exe 入库，其余本地）
 /build/*
-!/build/NemesIIS.exe
+!/build/IISHotFixer.exe
 /bin/
 /obj/
 /release/

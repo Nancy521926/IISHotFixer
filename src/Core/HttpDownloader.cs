@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Net;
 
-namespace NemesIIS.Core
+namespace IISHotFixer.Core
 {
     /// <summary>基于 WebClient 的真实下载器，支持进度回调与 TLS1.2。</summary>
     public sealed class HttpDownloader : IDownloader
@@ -25,7 +25,7 @@ namespace NemesIIS.Core
 
             using (var client = new WebClient())
             {
-                client.Headers[HttpRequestHeader.UserAgent] = "NemesIIS/1.0";
+                client.Headers[HttpRequestHeader.UserAgent] = "IISHotFixer/1.0";
                 if (progress != null)
                 {
                     client.DownloadProgressChanged += (s, e) => progress.Report(e.BytesReceived);

@@ -7,7 +7,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 
-namespace NemesIIS.Remote
+namespace IISHotFixer.Remote
 {
     /// <summary>一条待探测目标（IP 或主机名 + 端口 + 协议）。</summary>
     public sealed class TargetSpec
@@ -493,11 +493,11 @@ namespace NemesIIS.Remote
         public static string Build(string targetHost, string iisVersion, string aspNetVersion)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("# NemesIIS / CVE-2026-142748 目标侧修复脚本");
+            sb.AppendLine("# IISHotFixer / CVE-2026-142748 目标侧修复脚本");
             sb.AppendLine("# 目标：" + targetHost + "  IIS " + (string.IsNullOrEmpty(iisVersion) ? "?" : iisVersion)
                           + "  ASP.NET " + (string.IsNullOrEmpty(aspNetVersion) ? "?" : aspNetVersion));
             sb.AppendLine("# 用法：在目标机以管理员 PowerShell 执行；远程可用 WinRM：");
-            sb.AppendLine("#   Invoke-Command -ComputerName " + targetHost + " -FilePath .\\Repair-NemesIIS.ps1");
+            sb.AppendLine("#   Invoke-Command -ComputerName " + targetHost + " -FilePath .\\Repair-IISHotFixer.ps1");
             sb.AppendLine("# 判定口径：看 System.Web.dll 文件版本，不看注册表 Version。");
             sb.AppendLine("$ErrorActionPreference = 'Stop'");
             sb.AppendLine("$root = Join-Path $env:WINDIR 'Microsoft.NET\\Framework64\\v4.0.30319\\System.Web.dll'");

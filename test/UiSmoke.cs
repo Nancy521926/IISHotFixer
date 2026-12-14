@@ -1,6 +1,6 @@
 using System;
 using System.Windows.Forms;
-using NemesIIS.UI;
+using IISHotFixer.UI;
 
 internal static class UiSmoke
 {

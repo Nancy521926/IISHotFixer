@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace NemesIIS.Core
+namespace IISHotFixer.Core
 {
     /// <summary>
     /// 补丁静默安装器。

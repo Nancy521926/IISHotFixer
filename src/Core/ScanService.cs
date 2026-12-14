@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace NemesIIS.Core
+namespace IISHotFixer.Core
 {
     /// <summary>检测编排：把 OS / .NET / IIS 三个检测器组合成完整快照。</summary>
     public sealed class ScanService

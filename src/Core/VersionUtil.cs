@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace NemesIIS.Core
+namespace IISHotFixer.Core
 {
     /// <summary>
     /// 版本号解析与数值比较。

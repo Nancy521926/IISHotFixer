@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using NemesIIS.Core;
-using NemesIIS.Remote;
+using IISHotFixer.Core;
+using IISHotFixer.Remote;
 
 internal static class ProbeTest
 {

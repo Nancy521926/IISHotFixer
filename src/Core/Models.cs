@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace NemesIIS.Core
+namespace IISHotFixer.Core
 {
     /// <summary>漏洞风险判定结果。</summary>
     public enum RiskLevel

@@ -5,9 +5,9 @@ VisualStudioVersion = 15.0.26124.0
 MinimumVisualStudioVersion = 15.0.26124.0
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{411CC377-2DB9-48DE-A661-07ED11649CC6}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NemesIIS.Core", "src\Core\NemesIIS.Core.csproj", "{D7B68FB4-894F-4E8D-831F-D38AF305634D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IISHotFixer.Core", "src\Core\IISHotFixer.Core.csproj", "{D7B68FB4-894F-4E8D-831F-D38AF305634D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NemesIIS.UI", "src\UI\NemesIIS.UI.csproj", "{2BAFD824-0653-4EFF-A565-6B86F4C6948F}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IISHotFixer.UI", "src\UI\IISHotFixer.UI.csproj", "{2BAFD824-0653-4EFF-A565-6B86F4C6948F}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
