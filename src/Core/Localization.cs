@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 
@@ -104,6 +104,7 @@ namespace IISHotFixer.Core
             Add("ui.tab.fix", "4 · 执行修复", "4 · Apply Fix");
             Add("ui.tab.report", "5 · 复验报告", "5 · Verification Report");
             Add("ui.tab.about", "6 · 关于", "6 · About");
+            Add("ui.tab.logs", "7 · 日志", "7 · Logs");
             Add("ui.ready.log", "工具已就绪。点击【开始检测】评估本机 CVE-2026-142748 漏洞情况。", "Tool is ready. Click Start Scan to assess this machine for CVE-2026-142748.");
             Add("ui.privilege.admin", "● 当前：管理员权限", "● Current: Administrator");
             Add("ui.privilege.user", "○ 当前：普通权限（安装时将请求提权）", "○ Current: Standard user (elevation will be requested on install)");
@@ -128,6 +129,8 @@ namespace IISHotFixer.Core
             Add("ui.label.mode", "修复方式：", "Fix method:");
             Add("ui.label.progress", "进度：", "Progress:");
             Add("ui.label.log", "执行日志：", "Log:");
+            Add("ui.button.clearLog", "清空日志", "Clear log");
+            Add("ui.button.copyLog", "复制日志", "Copy log");
             Add("ui.mode.wua", "① Windows Update 一键安装（推荐，无需手动下载补丁）", "① One-click install via Windows Update (recommended, no manual download)");
             Add("ui.mode.online", "② 在线下载补丁包 → 验签 → 安装（粘贴官方直链）", "② Download package → verify signature → install (paste an official direct URL)");
             Add("ui.mode.offline", "③ 离线导入本地补丁包 → 验签 → 安装（无网络服务器）", "③ Import local package → verify signature → install (offline servers)");

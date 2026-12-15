@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -25,6 +28,32 @@ namespace IISHotFixer.UI
         private DataGridView _grid;
         private CheckBox _chkDeep;
         private CheckBox _chkHttps;
+        private CheckBox _chkAutoPorts;
+
+        /// <summary>自动端口扫描使用的常见端口（Web / IIS / 数据库 / 远程管理 / 中间件等，含 8000-8100 等常见 Web 段）。</summary>
+        private static readonly int[] AutoWebPorts = BuildAutoPorts();
+
+        private static int[] BuildAutoPorts()
+        {
+            var ports = new List<int>();
+            var seen = new HashSet<int>();
+            int[] basePorts = new[]
+            {
+                21, 22, 23, 25, 53, 69, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100,
+                110, 111, 119, 123, 135, 137, 138, 139, 143, 161, 179, 389, 443, 445, 464, 465, 500, 514, 515, 554, 587, 593,
+                623, 631, 636, 873, 902, 989, 990, 993, 995, 1080, 1194, 1198, 1433, 1434, 1521, 1723, 1883, 1900, 2049, 2181,
+                2375, 2376, 3000, 3001, 3030, 3128, 3260, 3261, 3268, 3269, 3306, 3389, 3690, 4000, 4040, 4505, 4506,
+                5000, 5001, 5005, 5432, 5601, 5672, 5900, 5984, 5985, 5986, 6379, 6443, 6667, 7000, 7001, 7002, 7070, 7071, 7474,
+                7777, 7778, 8172, 8180, 8200, 8300, 8400, 8443, 8500, 8530, 8531, 8800, 8888, 8889, 9000, 9001, 9042, 9080, 9090,
+                9091, 9092, 9200, 9300, 9418, 11211, 15672, 18080, 27017, 27018, 27019, 47001
+            };
+            foreach (int p in basePorts) if (seen.Add(p)) ports.Add(p);
+            for (int p = 5900; p <= 5905; p++) if (seen.Add(p)) ports.Add(p);
+            for (int p = 8000; p <= 8100; p++) if (seen.Add(p)) ports.Add(p);
+            for (int p = 10000; p <= 10010; p++) if (seen.Add(p)) ports.Add(p);
+            ports.Sort();
+            return ports.ToArray();
+        }
         private NumericUpDown _numWorkers;
         private NumericUpDown _numTimeout;
         private Button _btnScan, _btnStop, _btnExport, _btnLocalScan, _btnLocalFix, _btnGenScript, _btnCopyTarget;
@@ -35,7 +64,9 @@ namespace IISHotFixer.UI
         private Thread _worker;
         private volatile bool _stopRequested;
         private int _done, _total;
+        private int _lastProgressLogTick;
         private ScanSnapshot _localSnapshot;
+        public event Action<string> LogLineAppended;
 
         public HostScanPanel()
         {
@@ -51,7 +82,7 @@ namespace IISHotFixer.UI
             BackColor = SystemColors.Control;
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 200));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
 
@@ -93,10 +124,11 @@ namespace IISHotFixer.UI
             _btnExport = MakeButton("导出结果 CSV", 160);
             _btnExport.Click += delegate { ExportCsv(); };
 
-            var opts = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+            var opts = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(172, 0) };
             _chkDeep = new CheckBox { Text = "深度", Checked = true, AutoSize = true };
             _chkHttps = new CheckBox { Text = "含443", AutoSize = true };
-            opts.Controls.Add(_chkDeep); opts.Controls.Add(_chkHttps);
+            _chkAutoPorts = new CheckBox { Text = "自动端口扫描（≤10台全端口）", AutoSize = true };
+            opts.Controls.Add(_chkDeep); opts.Controls.Add(_chkHttps); opts.Controls.Add(_chkAutoPorts);
 
             var opts2 = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
             opts2.Controls.Add(new Label { Text = "并发", AutoSize = true, Padding = new Padding(0, 6, 2, 0) });
@@ -172,7 +204,7 @@ namespace IISHotFixer.UI
                 Font = new Font("Consolas", 8.5f), BackColor = Color.FromArgb(250, 252, 255)
             };
             right.Controls.Add(_txtTargetPlans, 0, 3);
-            right.Controls.Add(new Label { Text = "日志", AutoSize = true, Font = new Font(Font, FontStyle.Bold) }, 0, 4);
+            right.Controls.Add(new Label { Text = "日志（完整日志见「7 · 日志」页）", AutoSize = true, Font = new Font(Font, FontStyle.Bold) }, 0, 4);
             _txtLog = new TextBox
             {
                 Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical,
@@ -219,27 +251,316 @@ namespace IISHotFixer.UI
             return new Button { Text = text, Width = width, Height = 28, FlatStyle = FlatStyle.System };
         }
 
-        /// <summary>解析“端口”输入框：逗号/空格/分号分隔，范围 1-65535，去重保序。</summary>
+        /// <summary>解析“端口”输入框：逗号/空格/分号分隔，支持 a-b 范围（单段最多 1024 个端口），范围 1-65535，去重保序。</summary>
         private static int[] ParsePortList(string text, List<string> warnings)
         {
             var result = new List<int>();
             if (string.IsNullOrEmpty(text)) return result.ToArray();
             foreach (string part in text.Split(new[] { ',', '，', ' ', ';', '；', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                int p;
-                if (int.TryParse(part.Trim(), out p) && p >= 1 && p <= 65535)
+                string token = part.Trim();
+                int dash = token.IndexOf('-');
+                if (dash > 0 && token.IndexOf('-', dash + 1) < 0)
                 {
-                    if (!result.Contains(p)) result.Add(p);
+                    int from, to;
+                    if (int.TryParse(token.Substring(0, dash), out from) && int.TryParse(token.Substring(dash + 1), out to)
+                        && from >= 1 && to <= 65535 && from <= to)
+                    {
+                        if (to - from + 1 > 1024)
+                        {
+                            if (warnings != null) warnings.Add("端口范围过大已忽略：" + token + "（单段最多 1024 个端口）");
+                            continue;
+                        }
+                        for (int p = from; p <= to; p++) if (!result.Contains(p)) result.Add(p);
+                        continue;
+                    }
+                }
+                int v;
+                if (int.TryParse(token, out v) && v >= 1 && v <= 65535)
+                {
+                    if (!result.Contains(v)) result.Add(v);
                 }
                 else if (warnings != null)
                 {
-                    warnings.Add("忽略无效端口：" + part.Trim());
+                    warnings.Add("忽略无效端口：" + token);
                 }
             }
             return result.ToArray();
         }
 
         // ------------------------------------------------------------------ 扫描
+        private sealed class ProbeState
+        {
+            public readonly ManualResetEvent Done = new ManualResetEvent(false);
+            public int Gen;
+            public bool Ok;
+        }
+
+        /// <summary>TCP 端口连通性探测：BeginConnect + 每 worker 复用事件等待，带超时。</summary>
+        private static bool TcpReachable(IPAddress ip, int port, int timeoutMs, ProbeState state)
+        {
+            Socket s = null;
+            try
+            {
+                s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                Socket sock = s;
+                int gen;
+                lock (state) { gen = ++state.Gen; state.Ok = false; state.Done.Reset(); }
+                try
+                {
+                    sock.BeginConnect(new IPEndPoint(ip, port), delegate (IAsyncResult ar)
+                    {
+                        bool ok = false;
+                        try { sock.EndConnect(ar); ok = true; } catch { }
+                        lock (state) { if (state.Gen == gen) { state.Ok = ok; state.Done.Set(); } }
+                    }, null);
+                }
+                catch { return false; }
+                if (!state.Done.WaitOne(timeoutMs)) return false;
+                lock (state) { return state.Ok; }
+            }
+            catch { return false; }
+            finally { if (s != null) { try { s.Close(); } catch { } } }
+        }
+
+        /// <summary>
+        /// 目标含 CIDR 时先探测存活：按配置端口做短超时 TCP 探测，只保留有开放端口的主机，
+        /// 并只保留实际开放的端口作为后续扫描目标；非 CIDR 目标原样保留。
+        /// </summary>
+        private static IPAddress ResolveIPv4(string host)
+        {
+            IPAddress parsed;
+            if (IPAddress.TryParse(host, out parsed)) return parsed;
+            try
+            {
+                foreach (IPAddress a in Dns.GetHostAddresses(host))
+                    if (a.AddressFamily == AddressFamily.InterNetwork) return a;
+            }
+            catch { }
+            return null;
+        }
+
+        private List<TargetSpec> DiscoverAliveTargets(List<TargetSpec> all, int timeoutMs, bool autoPorts, bool fullPorts, List<string> logs)
+        {
+            Action<string> emit = delegate (string s) { Log(s, LogLevel.Info); };
+            var hostPorts = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase);
+            var cidrLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (TargetSpec t in all)
+            {
+                bool isCidr = t.Raw != null && t.Raw.IndexOf('/') > 0;
+                if (isCidr) cidrLabels.Add(t.Raw);
+                if (!isCidr && !autoPorts) continue;
+                HashSet<int> ps;
+                if (!hostPorts.TryGetValue(t.Host, out ps)) { ps = new HashSet<int>(); hostPorts[t.Host] = ps; }
+                ps.Add(t.Port);
+                if (autoPorts && !fullPorts) foreach (int p in AutoWebPorts) ps.Add(p);
+            }
+
+            var hostList = new List<string>(hostPorts.Keys);
+            var hostIps = new Dictionary<string, IPAddress>(StringComparer.OrdinalIgnoreCase);
+            foreach (string h in hostList)
+            {
+                IPAddress ip = ResolveIPv4(h);
+                if (ip == null) { emit("无法解析主机：" + h + "，已跳过端口扫描。"); continue; }
+                hostIps[h] = ip;
+            }
+            var scanHosts = new List<string>(hostIps.Keys);
+            var pairs = new List<KeyValuePair<string, int>>();
+            if (autoPorts && fullPorts)
+            {
+                // 按端口轮转铺开，让多台主机的端口探测同时并行，而不是扫完一台再扫下一台
+                for (int p = 1; p <= 65535; p++)
+                    foreach (string h in scanHosts) pairs.Add(new KeyValuePair<string, int>(h, p));
+            }
+            else
+            {
+                foreach (KeyValuePair<string, HashSet<int>> kv in hostPorts)
+                {
+                    if (!hostIps.ContainsKey(kv.Key)) continue;
+                    foreach (int p in kv.Value) pairs.Add(new KeyValuePair<string, int>(kv.Key, p));
+                }
+            }
+
+            var openPorts = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase);
+            var pingAlive = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            object gate = new object();
+            int next = -1;
+            int workers = fullPorts ? Math.Min(768, Math.Max(192, pairs.Count / 128)) : Math.Min(1024, Math.Max(32, pairs.Count));
+            int probeTimeout = fullPorts ? Math.Min(Math.Max(timeoutMs / 30, 60), 150) : Math.Min(Math.Max(timeoutMs / 20, 80), 200);
+            emit("开始端口探测：" + scanHosts.Count + " 台主机，" + pairs.Count + " 个探测任务，并发 " + workers + "，单端口超时 " + probeTimeout + "ms…");
+            int probesDone = 0;
+            int openCount = 0;
+            var threads = new List<Thread>();
+            for (int t = 0; t < workers; t++)
+            {
+                var th = new Thread(delegate ()
+                {
+                    var probeState = new ProbeState();
+                    while (true)
+                    {
+                        int i;
+                        lock (gate) { i = Interlocked.Increment(ref next); }
+                        if (i >= pairs.Count || _stopRequested) return;
+                        string h = pairs[i].Key;
+                        int p = pairs[i].Value;
+                        bool ok = TcpReachable(hostIps[h], p, probeTimeout, probeState);
+                        Interlocked.Increment(ref probesDone);
+                        if (ok)
+                        {
+                            bool isNew = false;
+                            lock (gate)
+                            {
+                                HashSet<int> set;
+                                if (!openPorts.TryGetValue(h, out set)) { set = new HashSet<int>(); openPorts[h] = set; }
+                                isNew = set.Add(p);
+                            }
+                            if (isNew)
+                            {
+                                Interlocked.Increment(ref openCount);
+                                emit("发现开放端口：" + h + ":" + p);
+                            }
+                        }
+                    }
+                });
+                th.IsBackground = true;
+                th.Start();
+                threads.Add(th);
+            }
+            bool timerStopped = false;
+            var timerGate = new object();
+            System.Threading.Timer progressTimer = new System.Threading.Timer(delegate (object st)
+            {
+                lock (timerGate) { if (timerStopped) return; }
+                int d = Thread.VolatileRead(ref probesDone);
+                int oc = Thread.VolatileRead(ref openCount);
+                emit("端口探测进度 " + d + "/" + pairs.Count + "，已发现 " + oc + " 个开放端口…");
+            }, null, 1000, 1000);
+            foreach (Thread th in threads) th.Join();
+            lock (timerGate) { timerStopped = true; }
+            progressTimer.Dispose();
+            if (_stopRequested) { emit("端口探测已停止（已探测 " + Thread.VolatileRead(ref probesDone) + "/" + pairs.Count + "）。"); return new List<TargetSpec>(); }
+            emit("端口探测完成：共 " + Thread.VolatileRead(ref probesDone) + " 个探测任务，发现 " + Thread.VolatileRead(ref openCount) + " 个开放端口。");
+
+            // 所有探测端口都未开放的主机用 ICMP 兜底，标出网段里还活着的机器
+            var pingHosts = new List<string>();
+            foreach (string h in scanHosts) if (!openPorts.ContainsKey(h)) pingHosts.Add(h);
+            int nextPing = -1;
+            int pingWorkers = Math.Min(64, Math.Max(1, pingHosts.Count));
+            var pingThreads = new List<Thread>();
+            if (pingHosts.Count > 0) emit("对 " + pingHosts.Count + " 台无开放探测端口的主机做 ICMP 存活探测…");
+            for (int t = 0; t < pingWorkers; t++)
+            {
+                var th = new Thread(delegate ()
+                {
+                    while (true)
+                    {
+                        int i;
+                        lock (gate) { i = Interlocked.Increment(ref nextPing); }
+                        if (i >= pingHosts.Count || _stopRequested) return;
+                        string h = pingHosts[i];
+                        try
+                        {
+                            using (var pinger = new Ping())
+                            {
+                                PingReply reply = pinger.Send(hostIps[h], Math.Min(Math.Max(timeoutMs / 4, 250), 800));
+                                if (reply != null && reply.Status == IPStatus.Success)
+                                {
+                                    lock (gate) { pingAlive.Add(h); }
+                                    emit("ICMP 存活（探测端口未开放）：" + h);
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                });
+                th.IsBackground = true;
+                th.Start();
+                pingThreads.Add(th);
+            }
+            foreach (Thread th in pingThreads) th.Join();
+            if (_stopRequested) return new List<TargetSpec>();
+
+            var result = new List<TargetSpec>();
+            var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (TargetSpec t in all)
+            {
+                bool isCidr = t.Raw != null && t.Raw.IndexOf('/') > 0;
+                if (!isCidr && !autoPorts) { result.Add(t); continue; }
+                HashSet<int> open;
+                if (openPorts.TryGetValue(t.Host, out open) && open.Contains(t.Port))
+                {
+                    if (added.Add(t.Host + ":" + t.Port)) result.Add(t);
+                }
+            }
+            if (autoPorts)
+            {
+                foreach (KeyValuePair<string, HashSet<int>> kv in openPorts)
+                {
+                    var sorted = new List<int>(kv.Value);
+                    sorted.Sort();
+                    foreach (int p in sorted)
+                    {
+                        if (!added.Add(kv.Key + ":" + p)) continue;
+                        result.Add(new TargetSpec { Raw = "", Host = kv.Key, Port = p, Https = p == 443 || p == 8443 });
+                    }
+                }
+            }
+            foreach (string h in pingAlive)
+            {
+                if (openPorts.ContainsKey(h)) continue;
+                if (!added.Add(h + ":0")) continue;
+                result.Add(new TargetSpec { Raw = "", Host = h, Port = 0, Https = false });
+            }
+
+            foreach (string label in cidrLabels)
+            {
+                var tcpAlive = new List<string>();
+                var icmpOnly = new List<string>();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (TargetSpec t in all)
+                {
+                    if (!string.Equals(t.Raw, label, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!seen.Add(t.Host)) continue;
+                    if (openPorts.ContainsKey(t.Host)) tcpAlive.Add(t.Host);
+                    else if (pingAlive.Contains(t.Host)) icmpOnly.Add(t.Host);
+                }
+                tcpAlive.Sort();
+                icmpOnly.Sort();
+                if (tcpAlive.Count == 0 && icmpOnly.Count == 0)
+                    emit("网段 " + label + "：未发现存活主机（TCP 端口探测超时约 " + probeTimeout + "ms，ICMP 亦无应答）。");
+                else
+                {
+                    if (tcpAlive.Count > 0)
+                        emit("网段 " + label + "：TCP 存活主机 " + tcpAlive.Count + " 台 — " + string.Join(", ", tcpAlive.ToArray()));
+                    if (icmpOnly.Count > 0)
+                        emit("网段 " + label + "：ICMP 存活但探测端口未开放 " + icmpOnly.Count + " 台 — " + string.Join(", ", icmpOnly.ToArray()));
+                }
+            }
+            if (autoPorts)
+            {
+                var hostsOpen = new List<string>(openPorts.Keys);
+                hostsOpen.Sort();
+                int totalOpen = 0;
+                foreach (string h in hostsOpen)
+                {
+                    var ps = new List<int>(openPorts[h]);
+                    ps.Sort();
+                    totalOpen += ps.Count;
+                    emit("自动端口扫描：" + h + " 开放端口 — " + JoinPorts(ps));
+                }
+                emit((fullPorts ? "全端口扫描完成" : "自动端口扫描完成") + "：探测 " + pairs.Count + " 个主机:端口，发现 " + hostsOpen.Count + " 台主机 / " + totalOpen + " 个开放端口。");
+            }
+            return result;
+        }
+
+        private static string JoinPorts(List<int> ports)
+        {
+            if (ports.Count <= 80)
+                return string.Join(", ", ports.ConvertAll(delegate (int p) { return p.ToString(); }).ToArray());
+            var head = ports.GetRange(0, 80).ConvertAll(delegate (int p) { return p.ToString(); }).ToArray();
+            return string.Join(", ", head) + " ...（共 " + ports.Count + " 个开放端口）";
+        }
+
         private void StartScan()
         {
             if (_worker != null && _worker.IsAlive) return;
@@ -254,26 +575,44 @@ namespace IISHotFixer.UI
                 if (!withHttps.Contains(8443)) withHttps.Add(8443);
                 ports = withHttps.ToArray();
             }
-            _targets = TargetParser.Parse(_txtTargets.Text, ports, _chkHttps.Checked, warnings);
+            List<TargetSpec> parsed = TargetParser.Parse(_txtTargets.Text, ports, _chkHttps.Checked, warnings);
             foreach (string w in warnings) AppendLog(w, LogLevel.Warning);
+
+            if (parsed.Count == 0) { AppendLog("没有可扫描的目标。", LogLevel.Warning); return; }
+            if (parsed.Count > 20000) { AppendLog("目标过多（>" + parsed.Count + "），请缩小范围。", LogLevel.Error); return; }
+
+            bool hasCidr = false;
+            foreach (TargetSpec t in parsed) if (t.Raw != null && t.Raw.IndexOf('/') > 0) { hasCidr = true; break; }
+            bool autoPorts = _chkAutoPorts.Checked;
+            bool fullPorts = false;
+            if (autoPorts)
+            {
+                var hostSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (TargetSpec t in parsed) hostSet.Add(t.Host);
+                if (hostSet.Count <= 10)
+                {
+                    fullPorts = true;
+                }
+                else if (hostSet.Count <= 1024)
+                {
+                    AppendLog("全端口扫描一次最多 10 台主机（当前 " + hostSet.Count + " 台），本次改用常见 Web/IIS 端口自动扫描；如需全端口请拆分目标分批扫描。", LogLevel.Warning);
+                }
+                else
+                {
+                    AppendLog("自动端口扫描一次最多 1024 台主机（当前 " + hostSet.Count + " 台），已跳过自动端口扫描；请缩小网段或手动填写端口。", LogLevel.Warning);
+                    autoPorts = false;
+                }
+            }
+            bool needDiscover = hasCidr || autoPorts;
 
             _grid.Rows.Clear();
             _results = new List<RemoteResult>();
-            if (_targets.Count == 0) { AppendLog("没有可扫描的目标。", LogLevel.Warning); return; }
-            if (_targets.Count > 20000) { AppendLog("目标过多（>" + _targets.Count + "），请缩小范围。", LogLevel.Error); return; }
-
-            for (int i = 0; i < _targets.Count; i++)
-            {
-                var r = new RemoteResult { Target = _targets[i], Verdict = "等待", Note = "" };
-                _results.Add(r);
-                int idx = _grid.Rows.Add(r.Target.Url, r.Target.Port.ToString(), "等待", "", "", "", "", "", "", "", "");
-                _grid.Rows[idx].Tag = i;
-            }
-
-            _done = 0; _total = _targets.Count; _stopRequested = false;
+            _done = 0; _total = parsed.Count; _stopRequested = false;
             _btnScan.Enabled = false; _btnStop.Enabled = true;
-            _lblStatus.Text = "扫描中 0/" + _total;
-            AppendLog("开始检测 " + _total + " 个目标，并发 " + (int)_numWorkers.Value + "，超时 " + (int)_numTimeout.Value + "ms。", LogLevel.Info);
+            _lblStatus.Text = autoPorts ? (fullPorts ? "正在全端口扫描 (1-65535)…" : "正在自动扫描端口并发现存活主机…") : (hasCidr ? "正在发现网段内存活主机…" : "扫描中 0/" + _total);
+            if (autoPorts) AppendLog(fullPorts ? "已启用全端口扫描：逐个探测 1-65535 全部端口，开放端口进入指纹扫描与 marker 验证（耗时取决于主机端口响应速度，可随时停止）…" : "已启用自动端口扫描：探测常见 Web/IIS 端口与端口框所列端口，再判定存活与指纹…", LogLevel.Info);
+            else if (hasCidr) AppendLog("目标含网段：先探测存活主机，再逐个扫描存活主机…", LogLevel.Info);
+            else AppendLog("开始检测 " + _total + " 个目标，并发 " + (int)_numWorkers.Value + "，超时 " + (int)_numTimeout.Value + "ms。", LogLevel.Info);
 
             int workers = (int)_numWorkers.Value;
             int timeout = (int)_numTimeout.Value;
@@ -281,6 +620,51 @@ namespace IISHotFixer.UI
 
             _worker = new Thread(delegate ()
             {
+                List<TargetSpec> scanList = parsed;
+                if (needDiscover)
+                {
+                    scanList = DiscoverAliveTargets(parsed, timeout, autoPorts, fullPorts, new List<string>());
+                }
+                if (_stopRequested)
+                {
+                    if (IsHandleCreated)
+                        BeginInvoke((Action)delegate () { _btnScan.Enabled = true; _btnStop.Enabled = false; _lblStatus.Text = "已停止"; });
+                    return;
+                }
+                if (scanList.Count == 0)
+                {
+                    if (IsHandleCreated)
+                        BeginInvoke((Action)delegate ()
+                        {
+                            _btnScan.Enabled = true; _btnStop.Enabled = false;
+                            _lblStatus.Text = "完成，未发现存活主机";
+                            AppendLog("未发现可扫描的存活目标（请确认端口是否正确）。", LogLevel.Info);
+                        });
+                    return;
+                }
+
+                if (!IsHandleCreated) return;
+                try
+                {
+                    Invoke((Action)delegate ()
+                    {
+                        _targets = scanList;
+                        _grid.Rows.Clear();
+                        _results = new List<RemoteResult>();
+                        for (int i = 0; i < _targets.Count; i++)
+                        {
+                            var r = new RemoteResult { Target = _targets[i], Verdict = "等待", Note = "" };
+                            _results.Add(r);
+                            int idx = _grid.Rows.Add(TargetLabel(r.Target), PortLabel(r.Target), "等待", "", "", "", "", "", "", "", "");
+                            _grid.Rows[idx].Tag = i;
+                        }
+                        _done = 0; _total = _targets.Count;
+                        _lblStatus.Text = "扫描中 0/" + _total;
+                        AppendLog("开始检测 " + _total + " 个目标，并发 " + workers + "，超时 " + timeout + "ms。", LogLevel.Info);
+                    });
+                }
+                catch { return; }
+
                 int next = -1;
                 var threads = new List<Thread>();
                 object gate = new object();
@@ -294,8 +678,20 @@ namespace IISHotFixer.UI
                             lock (gate) { i = Interlocked.Increment(ref next); }
                             if (i >= _total || _stopRequested) return;
                             RemoteResult res;
-                            try { res = RemoteScanner.Probe(_targets[i], timeout, deep); }
-                            catch (Exception ex) { res = new RemoteResult { Target = _targets[i], Verdict = "异常", Note = ex.Message }; }
+                            if (_targets[i].Port <= 0)
+                            {
+                                res = new RemoteResult
+                                {
+                                    Target = _targets[i], TcpOpen = false,
+                                    Verdict = "主机存活，无开放 HTTP 端口（无法远程验证）",
+                                    Note = "IIS 可能已启用但未绑定站点；建议本机检测或把实际端口加入端口框重扫"
+                                };
+                            }
+                            else
+                            {
+                                try { res = RemoteScanner.Probe(_targets[i], timeout, deep); }
+                                catch (Exception ex) { res = new RemoteResult { Target = _targets[i], Verdict = "异常", Note = ex.Message }; }
+                            }
                             _results[i] = res;
                             UpdateRow(i, res);
                         }
@@ -320,6 +716,16 @@ namespace IISHotFixer.UI
             _worker.Start();
         }
 
+        private static string TargetLabel(TargetSpec t)
+        {
+            return t.Port <= 0 ? t.Host : t.Url;
+        }
+
+        private static string PortLabel(TargetSpec t)
+        {
+            return t.Port <= 0 ? "-" : t.Port.ToString();
+        }
+
         private bool IsHit(RemoteResult r)
         {
             return r != null && (r.Verified || (r.Verdict != null && r.Verdict.StartsWith("疑似受影响")));
@@ -335,7 +741,9 @@ namespace IISHotFixer.UI
                 {
                     if (index >= _grid.Rows.Count) return;
                     DataGridViewRow row = _grid.Rows[index];
-                    row.Cells[2].Value = r.TcpOpen ? (r.StatusCode > 0 ? r.StatusCode.ToString() : "开放") : "不可达";
+                    row.Cells[2].Value = (r.Target != null && r.Target.Port <= 0)
+                        ? "存活(无开放端口)"
+                        : (r.TcpOpen ? (r.StatusCode > 0 ? r.StatusCode.ToString() : "开放") : "不可达");
                     row.Cells[3].Value = r.Server ?? "";
                     row.Cells[4].Value = r.IisVersion ?? "";
                     row.Cells[5].Value = r.AspNetVersion ?? "";
@@ -367,7 +775,19 @@ namespace IISHotFixer.UI
                     else if (!r.TcpOpen) { row.DefaultCellStyle.ForeColor = Color.Gray; }
 
                     _lblStatus.Text = "扫描中 " + done + "/" + _total;
-                    if (done % 32 == 0 || done == _total) AppendLog("进度 " + done + "/" + _total, LogLevel.Info);
+                    int nowTick = Environment.TickCount;
+                    if (done == _total || unchecked(nowTick - _lastProgressLogTick) >= 1000)
+                    {
+                        _lastProgressLogTick = nowTick;
+                        AppendLog("进度 " + done + "/" + _total, LogLevel.Info);
+                    }
+                    string liveLabel = TargetLabel(r.Target);
+                    if (r.Verified)
+                        AppendLog("命中验证：" + liveLabel + " → " + (r.CarrierLabel ?? "") + "（" + (r.Verdict ?? "") + "）", LogLevel.Success);
+                    else if (IsHit(r))
+                        AppendLog(liveLabel + " → " + (r.Verdict ?? ""), LogLevel.Warning);
+                    else if (r.Target != null && r.Target.Port > 0 && r.TcpOpen)
+                        AppendLog(liveLabel + " → " + (r.StatusCode > 0 ? r.StatusCode + " " : "") + (r.Verdict ?? ""), LogLevel.Info);
                 });
             }
             catch { }
@@ -699,9 +1119,11 @@ namespace IISHotFixer.UI
 
         private void AppendLog(string message, LogLevel level)
         {
-            string line = "[" + DateTime.Now.ToString("HH:mm:ss") + "] " + message + Environment.NewLine;
+            string plain = "[" + DateTime.Now.ToString("HH:mm:ss") + "] " + message;
             if (_txtLog.TextLength > 120000) _txtLog.Text = "";
-            _txtLog.AppendText(line);
+            _txtLog.AppendText(plain + Environment.NewLine);
+            Action<string> handler = LogLineAppended;
+            if (handler != null) { try { handler(plain); } catch { } }
         }
 
         private void Log(string message, LogLevel level)

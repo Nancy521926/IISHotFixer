@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -29,10 +29,10 @@ namespace IISHotFixer.UI
 
         // 控件
         private TabControl _tabs;
-        private TabPage _tabWelcome, _tabScan, _tabPlan, _tabFix, _tabReport, _tabAbout, _tabHost;
+        private TabPage _tabWelcome, _tabScan, _tabPlan, _tabFix, _tabReport, _tabAbout, _tabHost, _tabLogs;
         private DataGridView _gridResult;
         private ListView _planList;
-        private TextBox _txtLog, _txtReport, _txtOsInfo, _txtPackagePath;
+        private TextBox _txtLog, _txtReport, _txtOsInfo, _txtPackagePath, _txtAllLog;
         private Button _btnScan, _btnGoPlan, _btnOpenPage, _btnPickPackage, _btnFix, _btnRescan, _btnExportReport;
         private Label _lblOverall, _lblPrivilege, _lblProgress;
         private ProgressBar _progress;
@@ -123,6 +123,7 @@ namespace IISHotFixer.UI
             _tabFix = BuildFixTab();
             _tabReport = BuildReportTab();
             _tabAbout = BuildAboutTab();
+            _tabLogs = BuildLogTab();
             _tabs.TabPages.Add(_tabWelcome);
             _tabs.TabPages.Add(_tabHost);
             _tabs.TabPages.Add(_tabScan);
@@ -130,6 +131,7 @@ namespace IISHotFixer.UI
             _tabs.TabPages.Add(_tabFix);
             _tabs.TabPages.Add(_tabReport);
             _tabs.TabPages.Add(_tabAbout);
+            _tabs.TabPages.Add(_tabLogs);
             root.Controls.Add(_tabs);
 
             // 底部状态栏：左侧为状态与版本，右侧为语言切换。
@@ -175,7 +177,9 @@ namespace IISHotFixer.UI
         private TabPage BuildHostTab()
         {
             var page = new TabPage("主机检测 / 修复");
-            page.Controls.Add(new HostScanPanel { Dock = DockStyle.Fill });
+            var hostPanel = new HostScanPanel { Dock = DockStyle.Fill };
+            hostPanel.LogLineAppended += AppendGlobalLogLine;
+            page.Controls.Add(hostPanel);
             return page;
         }
 
@@ -335,6 +339,35 @@ namespace IISHotFixer.UI
             return page;
         }
 
+        private TabPage BuildLogTab()
+        {
+            var page = new TabPage(L.Get("ui.tab.logs"));
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Padding = new Padding(10) };
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
+            var btnClear = new Button { Text = L.Get("ui.button.clearLog"), Width = 120, Height = 30, Font = new Font(L.FontName, 9f) };
+            btnClear.Click += delegate { if (_txtAllLog != null) _txtAllLog.Clear(); };
+            var btnCopy = new Button { Text = L.Get("ui.button.copyLog"), Width = 120, Height = 30, Font = new Font(L.FontName, 9f) };
+            btnCopy.Click += delegate { try { if (_txtAllLog != null && !string.IsNullOrEmpty(_txtAllLog.Text)) Clipboard.SetText(_txtAllLog.Text); } catch { } };
+            var lbl = new Label { Text = "实时日志（目标扫描与本机修复的完整输出）", AutoSize = true, Padding = new Padding(8, 7, 0, 0), Font = new Font(L.FontName, 9f), ForeColor = Color.FromArgb(90, 90, 90) };
+            bar.Controls.Add(btnClear); bar.Controls.Add(btnCopy); bar.Controls.Add(lbl);
+            root.Controls.Add(bar, 0, 0);
+            _txtAllLog = new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Both, WordWrap = false, Font = new Font("Consolas", 9.5f), BackColor = Color.FromArgb(250, 250, 250) };
+            root.Controls.Add(_txtAllLog, 0, 1);
+            page.Controls.Add(root);
+            return page;
+        }
+
+        private void AppendGlobalLogLine(string line)
+        {
+            if (_txtAllLog == null || string.IsNullOrEmpty(line)) return;
+            if (_txtAllLog.InvokeRequired) { try { _txtAllLog.BeginInvoke((Action)delegate { AppendGlobalLogLine(line); }); } catch { } return; }
+            if (_txtAllLog.TextLength > 500000) _txtAllLog.Text = "";
+            _txtAllLog.AppendText(line + Environment.NewLine);
+            _txtAllLog.SelectionStart = _txtAllLog.Text.Length;
+            _txtAllLog.ScrollToCaret();
+        }
         private TabPage BuildReportTab()
         {
             var page = new TabPage(L.Get("ui.tab.report"));
@@ -1008,6 +1041,7 @@ namespace IISHotFixer.UI
             _txtLog.AppendText(line + "\r\n");
             _txtLog.SelectionStart = _txtLog.Text.Length;
             _txtLog.ScrollToCaret();
+            AppendGlobalLogLine(line);
         }
 
         internal sealed class LogItem { }
