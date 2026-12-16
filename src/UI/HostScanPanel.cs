@@ -289,35 +289,17 @@ namespace IISHotFixer.UI
         }
 
         // ------------------------------------------------------------------ 扫描
-        private sealed class ProbeState
-        {
-            public readonly ManualResetEvent Done = new ManualResetEvent(false);
-            public int Gen;
-            public bool Ok;
-        }
-
-        /// <summary>TCP 端口连通性探测：BeginConnect + 每 worker 复用事件等待，带超时。</summary>
-        private static bool TcpReachable(IPAddress ip, int port, int timeoutMs, ProbeState state)
+        /// <summary>TCP 端口连通性探测：BeginConnect 后直接等待异步句柄，不依赖线程池回调，避免高并发下回调排队造成误判。</summary>
+        private static bool TcpReachable(IPAddress ip, int port, int timeoutMs)
         {
             Socket s = null;
             try
             {
                 s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-                Socket sock = s;
-                int gen;
-                lock (state) { gen = ++state.Gen; state.Ok = false; state.Done.Reset(); }
-                try
-                {
-                    sock.BeginConnect(new IPEndPoint(ip, port), delegate (IAsyncResult ar)
-                    {
-                        bool ok = false;
-                        try { sock.EndConnect(ar); ok = true; } catch { }
-                        lock (state) { if (state.Gen == gen) { state.Ok = ok; state.Done.Set(); } }
-                    }, null);
-                }
-                catch { return false; }
-                if (!state.Done.WaitOne(timeoutMs)) return false;
-                lock (state) { return state.Ok; }
+                IAsyncResult ar = s.BeginConnect(new IPEndPoint(ip, port), null, null);
+                if (!ar.AsyncWaitHandle.WaitOne(timeoutMs)) return false;
+                s.EndConnect(ar);
+                return true;
             }
             catch { return false; }
             finally { if (s != null) { try { s.Close(); } catch { } } }
@@ -385,8 +367,8 @@ namespace IISHotFixer.UI
             var pingAlive = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             object gate = new object();
             int next = -1;
-            int workers = fullPorts ? Math.Min(768, Math.Max(192, pairs.Count / 128)) : Math.Min(1024, Math.Max(32, pairs.Count));
-            int probeTimeout = fullPorts ? Math.Min(Math.Max(timeoutMs / 30, 60), 150) : Math.Min(Math.Max(timeoutMs / 20, 80), 200);
+            int workers = fullPorts ? Math.Min(256, Math.Max(64, pairs.Count / 256)) : Math.Min(1024, Math.Max(32, pairs.Count));
+            int probeTimeout = fullPorts ? Math.Min(Math.Max(timeoutMs / 15, 100), 250) : Math.Min(Math.Max(timeoutMs / 20, 80), 200);
             emit("开始端口探测：" + scanHosts.Count + " 台主机，" + pairs.Count + " 个探测任务，并发 " + workers + "，单端口超时 " + probeTimeout + "ms…");
             int probesDone = 0;
             int openCount = 0;
@@ -395,7 +377,7 @@ namespace IISHotFixer.UI
             {
                 var th = new Thread(delegate ()
                 {
-                    var probeState = new ProbeState();
+                    
                     while (true)
                     {
                         int i;
@@ -403,7 +385,7 @@ namespace IISHotFixer.UI
                         if (i >= pairs.Count || _stopRequested) return;
                         string h = pairs[i].Key;
                         int p = pairs[i].Value;
-                        bool ok = TcpReachable(hostIps[h], p, probeTimeout, probeState);
+                        bool ok = TcpReachable(hostIps[h], p, probeTimeout);
                         Interlocked.Increment(ref probesDone);
                         if (ok)
                         {
@@ -441,6 +423,61 @@ namespace IISHotFixer.UI
             if (_stopRequested) { emit("端口探测已停止（已探测 " + Thread.VolatileRead(ref probesDone) + "/" + pairs.Count + "）。"); return new List<TargetSpec>(); }
             emit("端口探测完成：共 " + Thread.VolatileRead(ref probesDone) + " 个探测任务，发现 " + Thread.VolatileRead(ref openCount) + " 个开放端口。");
 
+            if (fullPorts && !_stopRequested)
+            {
+                // 全端口高速扫描后再用宽松超时确认常见 HTTP/IIS 端口和端口框所列端口，避免漏检已开放的 80/8080 等
+                var confirmPairs = new List<KeyValuePair<string, int>>();
+                var confirmSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string h in scanHosts)
+                {
+                    var set = new HashSet<int>();
+                    foreach (int p in AutoWebPorts) set.Add(p);
+                    HashSet<int> hp;
+                    if (hostPorts.TryGetValue(h, out hp)) foreach (int p in hp) set.Add(p);
+                    var sortedSet = new List<int>(set);
+                    sortedSet.Sort();
+                    foreach (int p in sortedSet)
+                        if (confirmSeen.Add(h + ":" + p)) confirmPairs.Add(new KeyValuePair<string, int>(h, p));
+                }
+                if (confirmPairs.Count > 0)
+                {
+                    int confirmTimeout = Math.Min(Math.Max(timeoutMs / 2, 500), 2000);
+                    int confirmWorkers = Math.Min(64, Math.Max(8, confirmPairs.Count));
+                    emit("正在确认复测常见 HTTP/IIS 端口与端口框所列端口（" + confirmPairs.Count + " 个任务，单端口超时 " + confirmTimeout + "ms）…");
+                    int cnext = -1;
+                    var cthreads = new List<Thread>();
+                    for (int t = 0; t < confirmWorkers; t++)
+                    {
+                        var th = new Thread(delegate ()
+                        {
+                            while (true)
+                            {
+                                int ci;
+                                lock (gate) { ci = Interlocked.Increment(ref cnext); }
+                                if (ci >= confirmPairs.Count || _stopRequested) return;
+                                string ch = confirmPairs[ci].Key;
+                                int cp = confirmPairs[ci].Value;
+                                if (TcpReachable(hostIps[ch], cp, confirmTimeout))
+                                {
+                                    bool isNew = false;
+                                    lock (gate)
+                                    {
+                                        HashSet<int> cset;
+                                        if (!openPorts.TryGetValue(ch, out cset)) { cset = new HashSet<int>(); openPorts[ch] = cset; }
+                                        isNew = cset.Add(cp);
+                                    }
+                                    if (isNew) emit("确认发现开放端口：" + ch + ":" + cp);
+                                }
+                            }
+                        });
+                        th.IsBackground = true;
+                        th.Start();
+                        cthreads.Add(th);
+                    }
+                    foreach (Thread t in cthreads) t.Join();
+                    if (_stopRequested) return new List<TargetSpec>();
+                }
+            }
             // 所有探测端口都未开放的主机用 ICMP 兜底，标出网段里还活着的机器
             var pingHosts = new List<string>();
             foreach (string h in scanHosts) if (!openPorts.ContainsKey(h)) pingHosts.Add(h);
