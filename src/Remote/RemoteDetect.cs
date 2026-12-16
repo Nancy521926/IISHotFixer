@@ -58,8 +58,9 @@ namespace IISHotFixer.Remote
         {
             get
             {
-                try { return Dns.GetHostEntry(Target.Host).HostName; }
-                catch { return ""; }
+                // 只读缓存，不在导出/渲染时做阻塞反向 DNS（否则界面会卡死）。
+                // 域名目标直接显示目标域名；IP 目标是扫描时异步解析到的反向主机名，解析不到就留空，绝不填本机/源主机名。
+                return RemoteScanner.ResolveHostName(Target.Host, 0);
             }
         }
     }
@@ -211,6 +212,37 @@ namespace IISHotFixer.Remote
     {
         private const string ProbeSuffix = "__nms_probe_";
         private static bool _tlsReady;
+        private static readonly Dictionary<string, string> HostNameCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>解析目标主机名。timeoutMs&gt;0 时最多等待指定毫秒做反向 DNS 并缓存；timeoutMs&lt;=0 只读缓存、不阻塞。</summary>
+        public static string ResolveHostName(string host, int timeoutMs)
+        {
+            if (string.IsNullOrEmpty(host)) return "";
+            IPAddress ip;
+            if (!IPAddress.TryParse(host, out ip)) return host;
+            lock (HostNameCache)
+            {
+                string cached;
+                if (HostNameCache.TryGetValue(host, out cached)) return cached;
+            }
+            if (timeoutMs <= 0) return "";
+            string name = "";
+            try
+            {
+                IAsyncResult ar = Dns.BeginGetHostEntry(ip, null, null);
+                int wait = Math.Max(100, Math.Min(timeoutMs, 1200));
+                if (ar.AsyncWaitHandle.WaitOne(wait))
+                {
+                    IPHostEntry he = Dns.EndGetHostEntry(ar);
+                    if (he != null && !string.IsNullOrEmpty(he.HostName) &&
+                        !string.Equals(he.HostName, host, StringComparison.OrdinalIgnoreCase))
+                        name = he.HostName;
+                }
+            }
+            catch { }
+            lock (HostNameCache) { HostNameCache[host] = name; }
+            return name;
+        }
 
         private static void EnsureTls()
         {

@@ -309,6 +309,16 @@ namespace IISHotFixer.UI
         /// 目标含 CIDR 时先探测存活：按配置端口做短超时 TCP 探测，只保留有开放端口的主机，
         /// 并只保留实际开放的端口作为后续扫描目标；非 CIDR 目标原样保留。
         /// </summary>
+        /// <summary>是否为 CIDR 目标（排除 URL 中的斜杠，只有 IP/掩码形式才算网段）。</summary>
+        private static bool IsCidrRaw(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return false;
+            if (raw.IndexOf("://", StringComparison.Ordinal) >= 0) return false;
+            int slash = raw.IndexOf('/');
+            if (slash <= 0) return false;
+            IPAddress ip;
+            return IPAddress.TryParse(raw.Substring(0, slash), out ip);
+        }
         private static IPAddress ResolveIPv4(string host)
         {
             IPAddress parsed;
@@ -329,7 +339,7 @@ namespace IISHotFixer.UI
             var cidrLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (TargetSpec t in all)
             {
-                bool isCidr = t.Raw != null && t.Raw.IndexOf('/') > 0;
+                bool isCidr = IsCidrRaw(t.Raw);
                 if (isCidr) cidrLabels.Add(t.Raw);
                 if (!isCidr && !autoPorts) continue;
                 HashSet<int> ps;
@@ -521,7 +531,7 @@ namespace IISHotFixer.UI
             var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (TargetSpec t in all)
             {
-                bool isCidr = t.Raw != null && t.Raw.IndexOf('/') > 0;
+                bool isCidr = IsCidrRaw(t.Raw);
                 if (!isCidr && !autoPorts) { result.Add(t); continue; }
                 HashSet<int> open;
                 if (openPorts.TryGetValue(t.Host, out open) && open.Contains(t.Port))
@@ -619,7 +629,7 @@ namespace IISHotFixer.UI
             if (parsed.Count > 20000) { AppendLog("目标过多（>" + parsed.Count + "），请缩小范围。", LogLevel.Error); return; }
 
             bool hasCidr = false;
-            foreach (TargetSpec t in parsed) if (t.Raw != null && t.Raw.IndexOf('/') > 0) { hasCidr = true; break; }
+            foreach (TargetSpec t in parsed) if (IsCidrRaw(t.Raw)) { hasCidr = true; break; }
             bool autoPorts = _chkAutoPorts.Checked;
             bool fullPorts = false;
             if (autoPorts)
@@ -642,8 +652,12 @@ namespace IISHotFixer.UI
             }
             bool needDiscover = hasCidr || autoPorts;
 
-            _grid.Rows.Clear();
-            _results = new List<RemoteResult>();
+            // 保留上次扫描的命中 / IIS / ASP.NET 相关行，新扫描结果追加在后面，避免结果表一清空就丢失命中记录
+            List<RemoteResult> keptRows = new List<RemoteResult>();
+            if (_results != null)
+                foreach (RemoteResult old in _results)
+                    if (IsRelevantKept(old)) keptRows.Add(old);
+            RebuildWithKept(keptRows);
             _done = 0; _total = parsed.Count; _stopRequested = false;
             _btnScan.Enabled = false; _btnStop.Enabled = true;
             _lblStatus.Text = autoPorts ? (fullPorts ? "正在全端口扫描 (1-65535)…" : "正在自动扫描端口并发现存活主机…") : (hasCidr ? "正在发现网段内存活主机…" : "扫描中 0/" + _total);
@@ -654,9 +668,12 @@ namespace IISHotFixer.UI
             int workers = (int)_numWorkers.Value;
             int timeout = (int)_numTimeout.Value;
             bool deep = _chkDeep.Checked;
+            if (autoPorts && !deep)
+                AppendLog("提示：未勾选「深度」，本次只做端口与 IIS 指纹，不做 ASP.NET 可执行确认和 marker 验证，不会判定命中。需要命中请勾选「深度」再扫。", LogLevel.Warning);
 
             _worker = new Thread(delegate ()
             {
+                int baseIndex = 0;
                 List<TargetSpec> scanList = parsed;
                 if (needDiscover)
                 {
@@ -686,14 +703,20 @@ namespace IISHotFixer.UI
                     Invoke((Action)delegate ()
                     {
                         _targets = scanList;
-                        _grid.Rows.Clear();
-                        _results = new List<RemoteResult>();
+                        var newKeys = new HashSet<string>();
+                        foreach (TargetSpec t in scanList) newKeys.Add(TargetKey(t));
+                        List<RemoteResult> keep = new List<RemoteResult>();
+                        if (_results != null)
+                            foreach (RemoteResult old in _results)
+                                if (!newKeys.Contains(TargetKey(old.Target))) keep.Add(old);
+                        RebuildWithKept(keep);
+                        baseIndex = _results.Count;
                         for (int i = 0; i < _targets.Count; i++)
                         {
                             var r = new RemoteResult { Target = _targets[i], Verdict = "等待", Note = "" };
                             _results.Add(r);
                             int idx = _grid.Rows.Add(TargetLabel(r.Target), PortLabel(r.Target), "等待", "", "", "", "", "", "", "", "");
-                            _grid.Rows[idx].Tag = i;
+                            _grid.Rows[idx].Tag = baseIndex + i;
                         }
                         _done = 0; _total = _targets.Count;
                         _lblStatus.Text = "扫描中 0/" + _total;
@@ -729,8 +752,9 @@ namespace IISHotFixer.UI
                                 try { res = RemoteScanner.Probe(_targets[i], timeout, deep); }
                                 catch (Exception ex) { res = new RemoteResult { Target = _targets[i], Verdict = "异常", Note = ex.Message }; }
                             }
-                            _results[i] = res;
-                            UpdateRow(i, res);
+                            RemoteScanner.ResolveHostName(_targets[i].Host, timeout);
+                            _results[baseIndex + i] = res;
+                            UpdateRow(baseIndex + i, res);
                         }
                     });
                     th.IsBackground = true;
@@ -768,6 +792,77 @@ namespace IISHotFixer.UI
             return r != null && (r.Verified || (r.Verdict != null && r.Verdict.StartsWith("疑似受影响")));
         }
 
+        private static bool IsRelevantKept(RemoteResult r)
+        {
+            if (r == null) return false;
+            if (r.Verified || IsHitStatic(r)) return true;
+            string v = r.Verdict ?? "";
+            if (v.Contains("IIS") || v.Contains("ASP.NET")) return true;
+            if (r.IsIis || r.AspNetHandling || !string.IsNullOrEmpty(r.IisVersion) || !string.IsNullOrEmpty(r.AspNetVersion)) return true;
+            return false;
+        }
+
+        private static bool IsHitStatic(RemoteResult r)
+        {
+            return r != null && (r.Verified || (r.Verdict != null && r.Verdict.StartsWith("疑似受影响")));
+        }
+
+        private static string TargetKey(TargetSpec t)
+        {
+            if (t == null) return "";
+            return (t.Host ?? "") + "|" + t.Port + "|" + (t.Https ? "https" : "http");
+        }
+
+        private void RebuildWithKept(List<RemoteResult> kept)
+        {
+            _grid.Rows.Clear();
+            _results = new List<RemoteResult>();
+            foreach (RemoteResult r in kept)
+            {
+                int idx = _results.Count;
+                _results.Add(r);
+                _grid.Rows.Add(TargetLabel(r.Target), PortLabel(r.Target), "", "", "", "", "", "", "", "", "");
+                _grid.Rows[idx].Tag = idx;
+                FillRow(idx, r);
+            }
+        }
+
+        private void FillRow(int index, RemoteResult r)
+        {
+            if (index < 0 || index >= _grid.Rows.Count || r == null) return;
+            DataGridViewRow row = _grid.Rows[index];
+            row.Cells[2].Value = (r.Target != null && r.Target.Port <= 0)
+                ? "存活(无开放端口)"
+                : (r.TcpOpen ? (r.StatusCode > 0 ? r.StatusCode.ToString() : "开放") : "不可达");
+            row.Cells[3].Value = r.Server ?? "";
+            row.Cells[4].Value = r.IisVersion ?? "";
+            row.Cells[5].Value = r.AspNetVersion ?? "";
+            row.Cells[6].Value = r.Verified
+                ? ("命中 " + (r.CarrierLabel ?? ""))
+                : (r.TriedCarriers > 0 ? ("未命中（" + r.TriedCarriers + " 条）") : "");
+            row.Cells[7].Value = r.Title ?? "";
+            row.Cells[8].Value = r.Verdict ?? "";
+            row.Cells[9].Value = r.ElapsedMs + "ms";
+            row.Cells[10].Value = r.Note ?? "";
+            List<TargetPatchOption> opts = RemoteFixPlanner.Candidates(r);
+            if (opts.Count == 0)
+            {
+                row.Cells[11].Value = "";
+                row.Cells[11].ToolTipText = "";
+            }
+            else
+            {
+                var kbNames = new List<string>();
+                foreach (TargetPatchOption o in opts) kbNames.Add("KB" + o.KbNumber);
+                string allKbs = string.Join(" ", kbNames.ToArray());
+                row.Cells[11].Value = opts.Count <= 2 ? allKbs : ("KB" + opts[0].KbNumber + " 等 " + opts.Count + " 个（双击查看）");
+                row.Cells[11].ToolTipText = allKbs + "\n（双击该单元格查看完整方案与下载链接）";
+            }
+            if (r.Verified) { row.DefaultCellStyle.BackColor = Color.FromArgb(255, 226, 226); row.Cells[6].Style.Font = new Font(Font, FontStyle.Bold); }
+            else if (IsHit(r)) { row.DefaultCellStyle.BackColor = Color.FromArgb(226, 255, 226); }
+            else if (!r.TcpOpen) { row.DefaultCellStyle.ForeColor = Color.Gray; }
+        }
+
         private void UpdateRow(int index, RemoteResult r)
         {
             int done = Interlocked.Increment(ref _done);
@@ -777,39 +872,9 @@ namespace IISHotFixer.UI
                 BeginInvoke((Action)delegate
                 {
                     if (index >= _grid.Rows.Count) return;
+                    FillRow(index, r);
                     DataGridViewRow row = _grid.Rows[index];
-                    row.Cells[2].Value = (r.Target != null && r.Target.Port <= 0)
-                        ? "存活(无开放端口)"
-                        : (r.TcpOpen ? (r.StatusCode > 0 ? r.StatusCode.ToString() : "开放") : "不可达");
-                    row.Cells[3].Value = r.Server ?? "";
-                    row.Cells[4].Value = r.IisVersion ?? "";
-                    row.Cells[5].Value = r.AspNetVersion ?? "";
-                    row.Cells[6].Value = r.Verified
-                        ? ("命中 " + (r.CarrierLabel ?? ""))
-                        : (r.TriedCarriers > 0 ? ("未命中（" + r.TriedCarriers + " 条）") : "");
-                    row.Cells[7].Value = r.Title ?? "";
-                    row.Cells[8].Value = r.Verdict ?? "";
-                    row.Cells[9].Value = r.ElapsedMs + "ms";
-                    row.Cells[10].Value = r.Note ?? "";
-                    List<TargetPatchOption> opts = RemoteFixPlanner.Candidates(r);
-                    if (opts.Count == 0)
-                    {
-                        row.Cells[11].Value = "";
-                        row.Cells[11].ToolTipText = "";
-                    }
-                    else
-                    {
-                        var kbNames = new List<string>();
-                        foreach (TargetPatchOption o in opts) kbNames.Add("KB" + o.KbNumber);
-                        string allKbs = string.Join(" ", kbNames.ToArray());
-                        row.Cells[11].Value = opts.Count <= 2 ? allKbs : ("KB" + opts[0].KbNumber + " 等 " + opts.Count + " 个（双击查看）");
-                        row.Cells[11].ToolTipText = allKbs + "\n（双击该单元格查看完整方案与下载链接）";
-                    }
                     if (_grid.SelectedRows.Count > 0 && _grid.SelectedRows[0] == row) ShowTargetPlans();
-
-                    if (r.Verified) { row.DefaultCellStyle.BackColor = Color.FromArgb(255, 226, 226); row.Cells[6].Style.Font = new Font(Font, FontStyle.Bold); }
-                    else if (IsHit(r)) { row.DefaultCellStyle.BackColor = Color.FromArgb(226, 255, 226); }
-                    else if (!r.TcpOpen) { row.DefaultCellStyle.ForeColor = Color.Gray; }
 
                     _lblStatus.Text = "扫描中 " + done + "/" + _total;
                     int nowTick = Environment.TickCount;

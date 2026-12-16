@@ -10,7 +10,7 @@ internal static class Diag
     private static void Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
-        string host = args.Length > 0 ? args[0] : "127.0.0.1";
+        string host = args.Length > 0 ? args[0] : "172.26.94.233";
         int port = args.Length > 1 ? int.Parse(args[1]) : 80;
         var spec = new TargetSpec { Raw = host, Host = host, Port = port, Https = false };
         int counter = 0;
